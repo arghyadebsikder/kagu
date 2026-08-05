@@ -1,0 +1,4 @@
+kaj shongkha id(shongkha x) {
+    ferot x;
+}
+dekhao(id(5));

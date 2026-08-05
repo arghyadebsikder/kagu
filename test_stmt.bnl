@@ -1,0 +1,13 @@
+jodi (x > 10) {
+    dekhao("boro");
+} nahole jodi (x > 3) {
+    dekhao("majhari");
+} nahole {
+    dekhao("choto");
+}
+jotokkhon (x > 0) {
+    x = x - 1;
+}
+chalao (i = 0; i < 3; i = i + 1) {
+    dekhao(i);
+}

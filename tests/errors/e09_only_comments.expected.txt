@@ -1,0 +1,7 @@
+﻿#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    return 0;
+}
+Read file 'D:\compiler project\tests\errors\e09_only_comments.bnl', length: 34 bytes

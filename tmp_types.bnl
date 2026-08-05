@@ -1,0 +1,5 @@
+shongkha a = 5;
+doshomik b = 2.5;
+lekha s = "hi";
+doshomik c = a + b;
+dekhao(b);

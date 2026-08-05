@@ -1,0 +1,4 @@
+kaj shongkha nil() {
+    ferot 42;
+}
+dekhao(nil());

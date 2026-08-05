@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>BNLang Web Demo</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <h1>BNLang Web Demo</h1>
+        <div class="controls">
+            <select id="sel">
+                <option value="">-- Load Example --</option>
+                <option value="hello">001_hello.bnl</option>
+                <option value="for">011_for.bnl</option>
+                <option value="recursion">016_recursion.bnl</option>
+            </select>
+            <button id="run">Run</button>
+        </div>
+    </header>
+    <main>
+        <div class="panel">
+            <h2>Source Code</h2>
+            <textarea id="src" spellcheck="false"></textarea>
+            <h2>Input (stdin)</h2>
+            <input type="text" id="in">
+        </div>
+        <div class="panel">
+            <h2>Generated C Code</h2>
+            <pre id="c"></pre>
+            <h2>Output</h2>
+            <pre id="out"></pre>
+        </div>
+    </main>
+    <footer id="err"></footer>
+    <script src="bnlang.js"></script>
+    <script>
+        const exs = {
+            hello: 'dekhao("Hello World\\n");\n',
+            for: 'chalao (i = 0; i < 3; i = i + 1) {\n    dekhao(i);\n}\n',
+            recursion: 'kaj shongkha fact(shongkha n) {\n    jodi (n <= 1) { ferot 1; }\n    ferot n * fact(n - 1);\n}\ndekhao(fact(5));\n'
+        };
+        const $ = id => document.getElementById(id);
+        let mod, cFn, cInFn;
+
+        $('sel').onchange = e => { if (e.target.value) $('src').value = exs[e.target.value]; };
+
+        if (typeof createBNLang !== 'undefined') {
+            createBNLang().then(m => {
+                mod = m;
+                try { cInFn = mod.cwrap('bnlang_compile_with_input', 'number', ['string', 'string']); } catch(e) {}
+                cFn = mod.cwrap('bnlang_compile', 'number', ['string']);
+            });
+        }
+
+        $('run').onclick = () => {
+            if (!mod || (!cFn && !cInFn)) return alert("Loading...");
+            $('err').innerHTML = $('c').textContent = $('out').textContent = '';
+            let ptr = 0;
+            try {
+                ptr = cInFn ? cInFn($('src').value, $('in').value) : cFn($('src').value);
+                const res = JSON.parse(mod.UTF8ToString(ptr));
+                if (res.ok) {
+                    $('c').textContent = res.c_code || '';
+                    $('out').textContent = res.output || '';
+                } else {
+                    res.errors.forEach(e => {
+                        const d = document.createElement('div');
+                        d.className = 'error';
+                        d.innerText = `Line ${e.line}:${e.col} - ${e.message}` + (e.suggestion ? `\nSug: ${e.suggestion}` : '');
+                        $('err').appendChild(d);
+                    });
+                }
+            } catch (err) {
+                $('err').innerHTML = `<div class="error">Exception: ${err.message}</div>`;
+            } finally {
+                if (ptr) mod._bnlang_free(ptr);
+            }
+        };
+    </script>
+</body>
+</html>

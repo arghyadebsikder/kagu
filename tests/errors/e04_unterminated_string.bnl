@@ -1,0 +1,2 @@
+lekha a = "unterminated;
+dekhao(a);

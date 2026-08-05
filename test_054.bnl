@@ -1,0 +1,7 @@
+kaj shongkha jog(shongkha a, shongkha b) { ferot a + b; }
+kaj shongkha noret(shongkha a) { dekhao(a); }
+kaj shongkha ok(shongkha a) {
+    jodi (a > 0) { ferot 1; } nahole { ferot 0; }
+}
+shongkha r = jog(1, 2, 3);
+shongkha q = jgo(1, 2);

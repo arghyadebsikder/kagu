@@ -1,0 +1,2 @@
+shongkha x = 10 + 5 * 2 - 4 / 2 % 3;
+dekhao(x);

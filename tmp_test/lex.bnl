@@ -1,0 +1,6 @@
+// comment line
+shongkha a = 42;
+doshomik b = 3.14;
+lekha c = "hello\nworld";
+lekha d = "unterminated";
+

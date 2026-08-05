@@ -1,0 +1,1 @@
+shongkha a; shongkha b; nao(a); nao(b); dekhao(a + b);

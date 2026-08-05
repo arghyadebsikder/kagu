@@ -1,0 +1,4 @@
+shongkha a = 5;
+jodi (a) {
+    dekhao(a);
+}

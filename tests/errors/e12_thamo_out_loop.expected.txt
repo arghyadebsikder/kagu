@@ -1,0 +1,4 @@
+﻿Read file 'D:\compiler project\tests\errors\e12_thamo_out_loop.bnl', length: 35 bytes
+--- errors (2) ---
+Line 2: "thamo" shudhu loop er bhitore kaj kore.
+Line 1: "main" theke kichu ferot dewa hoy nai.

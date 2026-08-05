@@ -1,0 +1,3 @@
+chalao ( ; i < 3 ; i = i + 1 ) {
+    dekhao(i);
+}

@@ -1,0 +1,348 @@
+#include "codegen.h"
+#include <stdio.h>
+#include <string.h>
+
+static int get_precedence(TokenType op) {
+    switch (op) {
+        case T_ASSIGN: return 1;
+        case T_OR: return 2;
+        case T_AND: return 3;
+        case T_EQ: case T_NEQ: return 4;
+        case T_LT: case T_LTE: case T_GT: case T_GTE: return 5;
+        case T_PLUS: case T_MINUS: return 6;
+        case T_STAR: case T_SLASH: case T_MOD: return 7;
+        case T_BANG: return 8; /* Unary ! and - */
+        default: return 0;
+    }
+}
+
+static const char *op_to_str(TokenType op) {
+    switch (op) {
+        case T_PLUS: return "+";
+        case T_MINUS: return "-";
+        case T_STAR: return "*";
+        case T_SLASH: return "/";
+        case T_MOD: return "%";
+        case T_ASSIGN: return "=";
+        case T_EQ: return "==";
+        case T_NEQ: return "!=";
+        case T_LT: return "<";
+        case T_LTE: return "<=";
+        case T_GT: return ">";
+        case T_GTE: return ">=";
+        case T_AND: return "&&";
+        case T_OR: return "||";
+        case T_BANG: return "!";
+        default: return "";
+    }
+}
+
+static void codegen_expr_inner(StrBuf *out, Node *expr, int parent_prec, int is_right_child) {
+    if (!expr) return;
+
+    switch (expr->type) {
+        case N_LITERAL_NUM:
+            sb_appendf(out, "%g", expr->as.num.value);
+            break;
+        case N_LITERAL_STR:
+            sb_append_char(out, '"');
+            sb_append_escaped(out, expr->as.str.value);
+            sb_append_char(out, '"');
+            break;
+        case N_VARIABLE:
+            sb_append(out, expr->as.variable.name);
+            break;
+        case N_ASSIGN: {
+            int prec = get_precedence(T_ASSIGN);
+            int need_parens = (prec < parent_prec);
+            if (need_parens) sb_append_char(out, '(');
+            sb_append(out, expr->as.assign.name);
+            sb_append(out, " = ");
+            /* Assignment is right-associative */
+            codegen_expr_inner(out, expr->as.assign.value, prec, 1);
+            if (need_parens) sb_append_char(out, ')');
+            break;
+        }
+        case N_CALL: {
+            sb_append(out, expr->as.call.name);
+            sb_append_char(out, '(');
+            for (int i = 0; i < expr->as.call.argc; i++) {
+                if (i > 0) sb_append(out, ", ");
+                codegen_expr_inner(out, expr->as.call.args[i], 0, 0);
+            }
+            sb_append_char(out, ')');
+            break;
+        }
+        case N_BINARY: {
+            int prec = get_precedence(expr->as.binary.op);
+            int need_parens = 0;
+            if (prec < parent_prec) {
+                need_parens = 1;
+            } else if (prec == parent_prec && is_right_child) {
+                need_parens = 1;
+            }
+            
+            if (need_parens) sb_append_char(out, '(');
+            codegen_expr_inner(out, expr->as.binary.left, prec, 0);
+            sb_appendf(out, " %s ", op_to_str(expr->as.binary.op));
+            codegen_expr_inner(out, expr->as.binary.right, prec, 1);
+            if (need_parens) sb_append_char(out, ')');
+            break;
+        }
+        case N_UNARY: {
+            int prec = 8;
+            int need_parens = (prec < parent_prec);
+            if (need_parens) sb_append_char(out, '(');
+            sb_append(out, op_to_str(expr->as.unary.op));
+            codegen_expr_inner(out, expr->as.unary.operand, prec, 0);
+            if (need_parens) sb_append_char(out, ')');
+            break;
+        }
+        default:
+            break;
+    }
+}
+
+void codegen_expression(StrBuf *out, Node *expr) {
+    codegen_expr_inner(out, expr, 0, 0);
+}
+
+static void codegen_if(StrBuf *out, Node *stmt, int depth, int is_else_if) {
+    if (!is_else_if) sb_indent(out, depth);
+    sb_append(out, "if (");
+    codegen_expression(out, stmt->as.if_stmt.cond);
+    sb_append(out, ") {\n");
+    
+    Node *then_b = stmt->as.if_stmt.then_b;
+    if (then_b && then_b->type == N_BLOCK) {
+        for (int i = 0; i < then_b->as.block.count; i++) {
+            codegen_statement(out, then_b->as.block.items[i], depth + 1);
+        }
+    }
+    sb_indent(out, depth);
+    sb_append(out, "}");
+
+    if (stmt->as.if_stmt.else_b) {
+        Node *else_b = stmt->as.if_stmt.else_b;
+        if (else_b->type == N_IF) {
+            sb_append(out, " else ");
+            codegen_if(out, else_b, depth, 1);
+        } else if (else_b->type == N_BLOCK) {
+            sb_append(out, " else {\n");
+            for (int i = 0; i < else_b->as.block.count; i++) {
+                codegen_statement(out, else_b->as.block.items[i], depth + 1);
+            }
+            sb_indent(out, depth);
+            sb_append(out, "}");
+        }
+    }
+    
+    if (!is_else_if) sb_append(out, "\n");
+}
+
+void codegen_statement(StrBuf *out, Node *stmt, int depth) {
+    if (!stmt) return;
+
+    switch (stmt->type) {
+        case N_BLOCK:
+            sb_indent(out, depth);
+            sb_append(out, "{\n");
+            for (int i = 0; i < stmt->as.block.count; i++) {
+                codegen_statement(out, stmt->as.block.items[i], depth + 1);
+            }
+            sb_indent(out, depth);
+            sb_append(out, "}\n");
+            break;
+            
+        case N_EXPR_STMT:
+            sb_indent(out, depth);
+            codegen_expression(out, stmt->as.expr_stmt.expr);
+            sb_append(out, ";\n");
+            break;
+            
+        case N_IF:
+            codegen_if(out, stmt, depth, 0);
+            break;
+            
+        case N_WHILE:
+            sb_indent(out, depth);
+            sb_append(out, "while (");
+            codegen_expression(out, stmt->as.while_stmt.cond);
+            sb_append(out, ") {\n");
+            if (stmt->as.while_stmt.body && stmt->as.while_stmt.body->type == N_BLOCK) {
+                for (int i = 0; i < stmt->as.while_stmt.body->as.block.count; i++) {
+                    codegen_statement(out, stmt->as.while_stmt.body->as.block.items[i], depth + 1);
+                }
+            }
+            sb_indent(out, depth);
+            sb_append(out, "}\n");
+            break;
+            
+        case N_FOR:
+            sb_indent(out, depth);
+            sb_append(out, "for (");
+            if (stmt->as.for_stmt.init && stmt->as.for_stmt.init->type == N_EXPR_STMT) {
+                codegen_expression(out, stmt->as.for_stmt.init->as.expr_stmt.expr);
+            }
+            sb_append(out, "; ");
+            if (stmt->as.for_stmt.cond) codegen_expression(out, stmt->as.for_stmt.cond);
+            sb_append(out, "; ");
+            if (stmt->as.for_stmt.step) codegen_expression(out, stmt->as.for_stmt.step);
+            sb_append(out, ") {\n");
+            if (stmt->as.for_stmt.body && stmt->as.for_stmt.body->type == N_BLOCK) {
+                for (int i = 0; i < stmt->as.for_stmt.body->as.block.count; i++) {
+                    codegen_statement(out, stmt->as.for_stmt.body->as.block.items[i], depth + 1);
+                }
+            }
+            sb_indent(out, depth);
+            sb_append(out, "}\n");
+            break;
+            
+        case N_VAR_DECL:
+            sb_indent(out, depth);
+            if (stmt->as.var_decl.t == TYPE_INT) sb_append(out, "int ");
+            else if (stmt->as.var_decl.t == TYPE_FLOAT) sb_append(out, "float ");
+            else if (stmt->as.var_decl.t == TYPE_STR) sb_append(out, "char ");
+            
+            if (stmt->as.var_decl.t == TYPE_STR) {
+                sb_appendf(out, "%s[100]", stmt->as.var_decl.name);
+            } else {
+                sb_append(out, stmt->as.var_decl.name);
+            }
+            
+            if (stmt->as.var_decl.init) {
+                sb_append(out, " = ");
+                codegen_expression(out, stmt->as.var_decl.init);
+            }
+            sb_append(out, ";\n");
+            break;
+            
+        case N_RETURN:
+            sb_indent(out, depth);
+            sb_append(out, "return");
+            if (stmt->as.return_stmt.expr) {
+                sb_append(out, " ");
+                codegen_expression(out, stmt->as.return_stmt.expr);
+            }
+            sb_append(out, ";\n");
+            break;
+            
+        case N_BREAK:
+            sb_indent(out, depth);
+            sb_append(out, "break;\n");
+            break;
+            
+        case N_PRINT: {
+            sb_indent(out, depth);
+            sb_append(out, "printf(\"");
+            for (int i = 0; i < stmt->as.print_stmt.argc; i++) {
+                Node *arg = stmt->as.print_stmt.args[i];
+                if (arg->type == N_LITERAL_STR) {
+                    const char *s = arg->as.str.value;
+                    while (*s) {
+                        if (*s == '%') {
+                            sb_append(out, "%%");
+                        } else if (*s == '\n') {
+                            sb_append(out, "\\n");
+                        } else if (*s == '\r') {
+                            sb_append(out, "\\r");
+                        } else if (*s == '"') {
+                            sb_append(out, "\\\"");
+                        } else if (*s == '\\') {
+                            sb_append(out, "\\\\");
+                        } else {
+                            sb_append_char(out, *s);
+                        }
+                        s++;
+                    }
+                } else {
+                    DataType t = arg->inferred;
+                    
+                    if (t == TYPE_FLOAT) {
+                        sb_append(out, "%.2f");
+                    } else if (t == TYPE_STR) {
+                        sb_append(out, "%s");
+                    } else {
+                        sb_append(out, "%d");
+                    }
+                }
+            }
+            sb_append(out, "\"");
+            for (int i = 0; i < stmt->as.print_stmt.argc; i++) {
+                Node *arg = stmt->as.print_stmt.args[i];
+                if (arg->type != N_LITERAL_STR) {
+                    sb_append(out, ", ");
+                    codegen_expression(out, arg);
+                }
+            }
+            sb_append(out, ");\n");
+            break;
+        }
+            
+        case N_INPUT: {
+            sb_indent(out, depth);
+            DataType t = stmt->inferred;
+            
+            if (t == TYPE_STR) {
+                sb_appendf(out, "scanf(\"%%s\", %s);\n", stmt->as.input_stmt.name);
+            } else if (t == TYPE_FLOAT) {
+                sb_appendf(out, "scanf(\"%%f\", &%s);\n", stmt->as.input_stmt.name);
+            } else {
+                sb_appendf(out, "scanf(\"%%d\", &%s);\n", stmt->as.input_stmt.name);
+            }
+            break;
+        }
+            
+        default:
+            break;
+    }
+}
+
+static void codegen_function(StrBuf *out, Node *func) {
+    if (func->as.func_decl.ret_type == TYPE_INT) sb_append(out, "int ");
+    else if (func->as.func_decl.ret_type == TYPE_FLOAT) sb_append(out, "float ");
+    else if (func->as.func_decl.ret_type == TYPE_STR) sb_append(out, "char* ");
+    else sb_append(out, "void "); /* Default fallback */
+
+    sb_append(out, func->as.func_decl.name);
+    sb_append(out, "(");
+
+    for (int i = 0; i < func->as.func_decl.param_count; i++) {
+        if (i > 0) sb_append(out, ", ");
+        Node *param = func->as.func_decl.params[i];
+        if (param->type == N_VAR_DECL) {
+            if (param->as.var_decl.t == TYPE_INT) sb_append(out, "int ");
+            else if (param->as.var_decl.t == TYPE_FLOAT) sb_append(out, "float ");
+            else if (param->as.var_decl.t == TYPE_STR) sb_append(out, "char *");
+            sb_append(out, param->as.var_decl.name);
+        }
+    }
+    sb_append(out, ") ");
+    
+    codegen_statement(out, func->as.func_decl.body, 0);
+    sb_append(out, "\n");
+}
+
+void codegen_program(StrBuf *out, Node *program) {
+    if (!program || program->type != N_PROGRAM) return;
+
+    sb_append(out, "#include <stdio.h>\n");
+    sb_append(out, "#include <string.h>\n\n");
+
+    for (int i = 0; i < program->as.program.count; i++) {
+        Node *stmt = program->as.program.items[i];
+        if (stmt->type == N_FUNC_DECL) {
+            codegen_function(out, stmt);
+        }
+    }
+
+    sb_append(out, "int main(void) {\n");
+    for (int i = 0; i < program->as.program.count; i++) {
+        Node *stmt = program->as.program.items[i];
+        if (stmt->type != N_FUNC_DECL) {
+            codegen_statement(out, stmt, 1);
+        }
+    }
+    sb_append(out, "    return 0;\n");
+    sb_append(out, "}\n");
+}

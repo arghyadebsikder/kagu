@@ -1,0 +1,4 @@
+﻿Read file 'D:\compiler project\tests\errors\e04_unterminated_string.bnl', length: 36 bytes
+--- errors (2) ---
+Line 1: string er ses e " nai.
+Line 2: ekhane expression deya hoy nai.

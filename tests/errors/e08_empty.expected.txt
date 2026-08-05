@@ -1,0 +1,7 @@
+﻿Read file 'D:\compiler project\tests\errors\e08_empty.bnl', length: 0 bytes
+#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    return 0;
+}

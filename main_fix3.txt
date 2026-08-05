@@ -1,0 +1,54 @@
+    if (run_code) {
+        ErrorList errors;
+        err_init(&errors);
+        int token_count = 0;
+        Token *tokens = lexer_scan(buffer, &token_count, &errors);
+
+        ast_arena_reset();
+        Parser parser;
+        parser_init(&parser, tokens, token_count, &errors);
+        Node *root = parse_program(&parser);
+
+        st_init();
+        if (root) {
+            semantic_analyze(root, &errors);
+        }
+
+        if (errors.count > 0) {
+            printf("--- errors (%d) ---\n", errors.count);
+            for (int i = 0; i < errors.count; i++) {
+                printf("%s\n", errors.items[i].message);
+                if (errors.items[i].suggestion) {
+                    printf("%s\n", errors.items[i].suggestion);
+                }
+            }
+            exit_code = 1;
+        } else {
+            StrBuf out;
+            sb_init(&out);
+            if (root && root->type == N_PROGRAM) {
+                interp_run(root, &out, &errors);
+            }
+            
+            if (errors.count > 0) {
+                printf("--- errors (%d) ---\n", errors.count);
+                for (int i = 0; i < errors.count; i++) {
+                    printf("%s\n", errors.items[i].message);
+                }
+                exit_code = 1;
+            } else {
+                char *out_str = sb_take(&out);
+                if (out_str) {
+                    printf("%s", out_str);
+                    free(out_str);
+                }
+            }
+            sb_free(&out);
+        }
+
+        st_free();
+        ast_arena_free_all();
+        tokens_free(tokens, token_count);
+        err_free(&errors);
+    }
+

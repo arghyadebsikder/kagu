@@ -1,0 +1,4 @@
+kaj shongkha jog(shongkha a, shongkha b) {
+    ferot a + b;
+}
+dekhao(jog(2, 3));

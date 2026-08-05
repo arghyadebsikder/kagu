@@ -1,0 +1,13 @@
+kaj shongkha jog(shongkha a,shongkha b){
+    ferot a+b;
+}
+
+//int jog(int a,int b);
+
+kaj shongkha suru(){
+    shongkha d;
+    d = jog(10,20);
+    dekhao(d);
+    ferot 0;
+}
+suru();

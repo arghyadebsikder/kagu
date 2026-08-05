@@ -1,0 +1,5 @@
+shongkha age = 20;
+doshomik gpa = 3.5;
+lekha name = "Rafi";
+dekhao("Name: ", name, " Age: ", age, " GPA: ", gpa, "
+");

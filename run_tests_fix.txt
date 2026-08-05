@@ -1,0 +1,33 @@
+
+# Interpreter cases
+ipass=0
+ifail=0
+for f in tests/cases/*.bnl; do
+    [ -e "$f" ] || continue
+    
+    # Initialize outputs
+    > /tmp/c_out.txt
+    > /tmp/i_out.txt
+
+    ./build/bnlangc "$f" > /tmp/o.c 2>/dev/null
+    
+    # If the file has syntax/semantic errors, bnlangc outputs them to stdout in this mode.
+    # gcc will fail to compile it. We only run the executable if compilation succeeds.
+    if gcc /tmp/o.c -o /tmp/p.exe 2>/dev/null; then
+        /tmp/p.exe > /tmp/c_out.txt
+    else
+        cat /tmp/o.c > /tmp/c_out.txt
+    fi
+    
+    ./build/bnlangc --run "$f" > /tmp/i_out.txt 2>/dev/null
+    
+    # Use diff -q -w to ignore whitespace and trailing carriage returns
+    if diff -q -w --strip-trailing-cr /tmp/c_out.txt /tmp/i_out.txt > /dev/null 2>&1; then
+        ipass=$((ipass+1))
+    else
+        echo "INTERPRETER MISMATCH: $f"
+        diff -w --strip-trailing-cr /tmp/c_out.txt /tmp/i_out.txt
+        ifail=$((ifail+1))
+    fi
+done
+

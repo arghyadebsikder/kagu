@@ -1,0 +1,58 @@
+#include "keywords.h"
+#include <stdio.h>
+#include <assert.h>
+#include <string.h>
+
+void test_keyword_lookup() {
+    assert(keyword_lookup("jodi") == T_IF);
+    assert(keyword_lookup("zodi") == T_IF);
+    assert(keyword_lookup("shongkha") == T_TYPE_INT);
+    assert(keyword_lookup("songkha") == T_TYPE_INT);
+    assert(keyword_lookup("total") == T_IDENT);
+    assert(keyword_lookup("jdi") == T_IDENT);
+    assert(keyword_lookup("dekhaoo") == T_IDENT);
+    assert(keyword_lookup("x") == T_IDENT);
+    assert(keyword_lookup("na hole") == T_ELSE);
+    printf("test_keyword_lookup passed\n");
+}
+
+void test_keyword_suggest() {
+    assert(keyword_suggest("total") == NULL);
+    
+    const char *sugg1 = keyword_suggest("jdi");
+    assert(sugg1 != NULL && strcmp(sugg1, "jodi") == 0);
+    
+    const char *sugg2 = keyword_suggest("dekhaoo");
+    assert(sugg2 != NULL && strcmp(sugg2, "dekhao") == 0);
+    
+    assert(keyword_suggest("x") == NULL);
+    
+    const char *sugg3 = keyword_suggest("songkha");
+    /* songkha dist to shongkha is 1 ('h' missing). So it should suggest shongkha. */
+    assert(sugg3 != NULL && strcmp(sugg3, "shongkha") == 0);
+
+    printf("test_keyword_suggest passed\n");
+}
+
+void test_keyword_to_c() {
+    assert(strcmp(keyword_to_c(T_TYPE_INT), "int") == 0);
+    assert(strcmp(keyword_to_c(T_PRINT), "printf") == 0);
+    assert(strcmp(keyword_to_c(T_FUNC), "") == 0);
+    printf("test_keyword_to_c passed\n");
+}
+
+void test_levenshtein() {
+    assert(levenshtein("kitten", "sitting") == 3);
+    assert(levenshtein("jodi", "jdi") == 1);
+    assert(levenshtein("dekhao", "dekhaoo") == 1);
+    printf("test_levenshtein passed\n");
+}
+
+int main() {
+    test_keyword_lookup();
+    test_keyword_suggest();
+    test_keyword_to_c();
+    test_levenshtein();
+    printf("All keyword tests passed.\n");
+    return 0;
+}

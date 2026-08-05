@@ -1,0 +1,5 @@
+kaj shongkha main() {
+    xjodi (1 == 1) {
+        dekhao("hi");
+    }
+}

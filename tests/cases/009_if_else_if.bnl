@@ -1,0 +1,8 @@
+shongkha x = 2;
+jodi (x == 1) {
+    dekhao(1);
+} nahole jodi (x == 2) {
+    dekhao(2);
+} nahole {
+    dekhao(3);
+}

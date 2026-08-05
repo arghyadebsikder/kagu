@@ -1,0 +1,6 @@
+            StrBuf out;
+            sb_init(&out);
+            printf("DEBUG in main: run_code=%d, root=%p, type=%d\n", run_code, root, root ? root->type : -1);
+            if (root && root->type == N_PROGRAM) {
+                interp_run(root, &out, &errors);
+            }

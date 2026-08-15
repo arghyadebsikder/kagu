@@ -1,5 +1,0 @@
-kaj shongkha main() {
-    zodi (1 == 1) {
-        dekhao("hi");
-    }
-}

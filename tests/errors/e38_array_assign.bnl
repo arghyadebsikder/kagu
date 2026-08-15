@@ -1,0 +1,3 @@
+shongkha a sorbochho(2) = {1, 2};
+shongkha b sorbochho(2);
+b = a;

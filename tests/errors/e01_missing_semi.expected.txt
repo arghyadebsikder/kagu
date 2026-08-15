@@ -2,4 +2,3 @@
 Line 1: ";" missing.
 Line ses korte semicolon (;) dao.
 Line 2: "a" declare kora hoy nai.
-Read file 'D:\compiler project\tests\errors\e01_missing_semi.bnl', length: 27 bytes

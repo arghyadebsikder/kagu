@@ -149,7 +149,8 @@ Token *lexer_scan(const char *src, int *out_count, ErrorList *errors) {
                 }
                 err_addf(errors, E_LEXICAL, lexer.line, start_col, "Oboidho number literal.");
             } else {
-                err_addf(errors, E_LEXICAL, lexer.line, start_col, "Line %d: Ochena character '%c'.", lexer.line, c);
+                t = make_token(&lexer, T_DOT);
+                added = 1;
             }
         } else if (c == '"') {
             int string_line = lexer.line;
@@ -217,11 +218,35 @@ Token *lexer_scan(const char *src, int *out_count, ErrorList *errors) {
                 case '}': t = make_token(&lexer, T_RBRACE); added = 1; break;
                 case '(': t = make_token(&lexer, T_LPAREN); added = 1; break;
                 case ')': t = make_token(&lexer, T_RPAREN); added = 1; break;
-                case '+': t = make_token(&lexer, T_PLUS); added = 1; break;
-                case '-': t = make_token(&lexer, T_MINUS); added = 1; break;
-                case '*': t = make_token(&lexer, T_STAR); added = 1; break;
-                case '/': t = make_token(&lexer, T_SLASH); added = 1; break;
-                case '%': t = make_token(&lexer, T_MOD); added = 1; break;
+                case '[': t = make_token(&lexer, T_LBRACKET); added = 1; break;
+                case ']': t = make_token(&lexer, T_RBRACKET); added = 1; break;
+                case '+':
+                    if (match(&lexer, '+')) {
+                        t = make_token(&lexer, T_INC);
+                    } else if (match(&lexer, '=')) {
+                        t = make_token(&lexer, T_PLUS_EQ);
+                    } else {
+                        t = make_token(&lexer, T_PLUS);
+                    }
+                    added = 1; break;
+                case '-':
+                    if (match(&lexer, '-')) {
+                        t = make_token(&lexer, T_DEC);
+                    } else if (match(&lexer, '=')) {
+                        t = make_token(&lexer, T_MINUS_EQ);
+                    } else {
+                        t = make_token(&lexer, T_MINUS);
+                    }
+                    added = 1; break;
+                case '*':
+                    t = make_token(&lexer, match(&lexer, '=') ? T_STAR_EQ : T_STAR);
+                    added = 1; break;
+                case '/':
+                    t = make_token(&lexer, match(&lexer, '=') ? T_SLASH_EQ : T_SLASH);
+                    added = 1; break;
+                case '%':
+                    t = make_token(&lexer, match(&lexer, '=') ? T_MOD_EQ : T_MOD);
+                    added = 1; break;
                 case ';': t = make_token(&lexer, T_SEMICOLON); added = 1; break;
                 case ',': t = make_token(&lexer, T_COMMA); added = 1; break;
                 case '=':

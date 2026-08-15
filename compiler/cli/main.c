@@ -45,6 +45,16 @@ static const char *token_type_to_str(TokenType type) {
         case T_AND: return "T_AND";
         case T_OR: return "T_OR";
         case T_BANG: return "T_BANG";
+        case T_INC: return "T_INC";
+        case T_DEC: return "T_DEC";
+        case T_PLUS_EQ: return "T_PLUS_EQ";
+        case T_MINUS_EQ: return "T_MINUS_EQ";
+        case T_STAR_EQ: return "T_STAR_EQ";
+        case T_SLASH_EQ: return "T_SLASH_EQ";
+        case T_MOD_EQ: return "T_MOD_EQ";
+        case T_LBRACKET: return "T_LBRACKET";
+        case T_RBRACKET: return "T_RBRACKET";
+        case T_DOT: return "T_DOT";
         case T_LPAREN: return "T_LPAREN";
         case T_RPAREN: return "T_RPAREN";
         case T_LBRACE: return "T_LBRACE";
@@ -57,7 +67,7 @@ static const char *token_type_to_str(TokenType type) {
 }
 
 void print_usage(const char *prog_name) {
-    printf("Usage: %s [--tokens|--ast|--run|--json] [--input \"token1 token2\"] <filename>\n",
+    fprintf(stderr, "Usage: %s [--tokens|--ast|--run|--json] [--input \"token1 token2\"] <filename>\n",
            prog_name);
 }
 
@@ -87,13 +97,13 @@ int main(int argc, char **argv) {
             /* --input takes the next argument as a whitespace-separated
              * token stream consumed by successive nao() calls. */
             if (i + 1 >= argc) {
-                printf("Error: --input requires an argument.\n");
+                fprintf(stderr, "Error: --input requires an argument.\n");
                 print_usage(argv[0]);
                 return 1;
             }
             input_data = argv[++i];
         } else if (argv[i][0] == '-') {
-            printf("Unknown flag: %s\n", argv[i]);
+            fprintf(stderr, "Unknown flag: %s\n", argv[i]);
             print_usage(argv[0]);
             return 1;
         } else {
@@ -102,14 +112,14 @@ int main(int argc, char **argv) {
     }
 
     if (!filename) {
-        printf("Error: No filename provided.\n");
+        fprintf(stderr, "Error: No filename provided.\n");
         print_usage(argv[0]);
         return 1;
     }
 
     FILE *f = fopen(filename, "rb");
     if (!f) {
-        printf("Error: Could not open file %s\n", filename);
+        fprintf(stderr, "Error: Could not open file %s\n", filename);
         return 1;
     }
 
@@ -119,7 +129,7 @@ int main(int argc, char **argv) {
 
     char *buffer = malloc(length + 1);
     if (!buffer) {
-        printf("Error: Memory allocation failed\n");
+        fprintf(stderr, "Error: Memory allocation failed\n");
         fclose(f);
         return 1;
     }
@@ -127,8 +137,6 @@ int main(int argc, char **argv) {
     size_t read_bytes = fread(buffer, 1, length, f);
     buffer[read_bytes] = '\0';
     fclose(f);
-
-    fprintf(stderr, "Read file '%s', length: %ld bytes\n", filename, length);
     
     int exit_code = 0;
 
@@ -185,9 +193,9 @@ int main(int argc, char **argv) {
         free(tree_str);
 
         if (errors.count > 0) {
-            printf("--- errors (%d) ---\n", errors.count);
+            fprintf(stderr, "--- errors (%d) ---\n", errors.count);
             for (int i = 0; i < errors.count; i++) {
-                printf("%s\n", errors.items[i].message);
+                fprintf(stderr, "%s\n", errors.items[i].message);
             }
             exit_code = 1;
         }
@@ -214,11 +222,11 @@ int main(int argc, char **argv) {
         }
 
         if (errors.count > 0) {
-            printf("--- errors (%d) ---\n", errors.count);
+            fprintf(stderr, "--- errors (%d) ---\n", errors.count);
             for (int i = 0; i < errors.count; i++) {
-                printf("%s\n", errors.items[i].message);
+                fprintf(stderr, "%s\n", errors.items[i].message);
                 if (errors.items[i].suggestion) {
-                    printf("%s\n", errors.items[i].suggestion);
+                    fprintf(stderr, "%s\n", errors.items[i].suggestion);
                 }
             }
             exit_code = 1;
@@ -230,9 +238,9 @@ int main(int argc, char **argv) {
             }
             
             if (errors.count > 0) {
-                printf("--- errors (%d) ---\n", errors.count);
+                fprintf(stderr, "--- errors (%d) ---\n", errors.count);
                 for (int i = 0; i < errors.count; i++) {
-                    printf("%s\n", errors.items[i].message);
+                    fprintf(stderr, "%s\n", errors.items[i].message);
                 }
                 exit_code = 1;
             } else {
@@ -268,11 +276,11 @@ int main(int argc, char **argv) {
         }
 
         if (errors.count > 0) {
-            printf("--- errors (%d) ---\n", errors.count);
+            fprintf(stderr, "--- errors (%d) ---\n", errors.count);
             for (int i = 0; i < errors.count; i++) {
-                printf("%s\n", errors.items[i].message);
+                fprintf(stderr, "%s\n", errors.items[i].message);
                 if (errors.items[i].suggestion) {
-                    printf("%s\n", errors.items[i].suggestion);
+                    fprintf(stderr, "%s\n", errors.items[i].suggestion);
                 }
             }
             exit_code = 1;

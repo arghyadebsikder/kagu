@@ -6,4 +6,3 @@ int main(void) {
     printf("%.2f", b);
     return 0;
 }
-Read file 'D:\compiler project\tests\cases\003_doshomik_var.bnl', length: 30 bytes

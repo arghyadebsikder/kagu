@@ -22,11 +22,11 @@ for f in tests/cases/*.bnl; do
     
     ./build/bnlangc "$f" > "$out" 2>/dev/null
     
-    if diff -q -w "$out" "$exp" > /dev/null 2>&1; then
+    if diff -q --strip-trailing-cr "$out" "$exp" > /dev/null 2>&1; then
         pass=$((pass+1))
     else
         echo "FAIL: $f"
-        diff "$exp" "$out"
+        diff --strip-trailing-cr "$exp" "$out"
         fail=$((fail+1))
     fi
     rm -f "$out"
@@ -44,11 +44,11 @@ for f in tests/errors/*.bnl; do
     
     ./build/bnlangc "$f" > "$out" 2>&1
     
-    if diff -q -w "$out" "$exp" > /dev/null 2>&1; then
+    if diff -q --strip-trailing-cr "$out" "$exp" > /dev/null 2>&1; then
         pass=$((pass+1))
     else
         echo "FAIL: $f"
-        diff "$exp" "$out"
+        diff --strip-trailing-cr "$exp" "$out"
         fail=$((fail+1))
     fi
     rm -f "$out"
@@ -74,11 +74,11 @@ for f in tests/cases/*.bnl; do
     
     ./build/bnlangc --run "$f" > /tmp/i_out.txt 2>/dev/null
     
-    if diff -q -w --strip-trailing-cr /tmp/c_out.txt /tmp/i_out.txt > /dev/null 2>&1; then
+    if diff -q --strip-trailing-cr /tmp/c_out.txt /tmp/i_out.txt > /dev/null 2>&1; then
         ipass=$((ipass+1))
     else
         echo "INTERPRETER MISMATCH: $f"
-        diff -w --strip-trailing-cr /tmp/c_out.txt /tmp/i_out.txt
+        diff --strip-trailing-cr /tmp/c_out.txt /tmp/i_out.txt
         ifail=$((ifail+1))
     fi
 done

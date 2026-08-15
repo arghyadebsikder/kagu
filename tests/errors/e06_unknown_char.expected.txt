@@ -3,4 +3,3 @@ Line 1: Ochena character '^'.
 Line 1: ";" missing.
 Line ses korte semicolon (;) dao.
 Line 2: "x" declare kora hoy nai.
-Read file 'D:\compiler project\tests\errors\e06_unknown_char.bnl', length: 32 bytes

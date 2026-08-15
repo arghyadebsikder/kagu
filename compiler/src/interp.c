@@ -4,15 +4,62 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+#include "strbuf.h"
 
 /* =========================================================================
- * Environment — linked list of scopes, each a flat array of name/Value pairs.
- * (Implemented in T-060; unchanged here except string ownership comments.)
+ * Box arena — singly-linked list of all Boxes created during a run.
+ *
+ * box_new() allocates a Box and links it into the arena.
+ * box_arena_free_all() walks the list and frees everything.
+ * Scope exit does NOT free boxes; only the arena does.
+ * (T-113, TRD v2 section 8.3 box model)
+ * ========================================================================= */
+
+static Box *box_arena_head = NULL;
+
+Box *box_new(void) {
+    Box *b = (Box *)malloc(sizeof(Box));
+    b->val.type = TYPE_NONE;
+    b->val.is_pointer = 0;
+    b->val.as.i = 0;
+    b->elems = NULL;
+    b->len   = 0;
+    b->alive = 1;
+    b->next  = box_arena_head;
+    box_arena_head = b;
+    return b;
+}
+
+void box_arena_free_all(void) {
+    Box *b = box_arena_head;
+    while (b != NULL) {
+        Box *next = b->next;
+        if (b->val.type == TYPE_STR && !b->val.is_pointer && b->val.as.s != NULL) {
+            free(b->val.as.s);
+        }
+        /* Element pointers are freed individually by the arena walk;
+         * just free the pointer array itself here. */
+        if (b->elems != NULL) {
+            free(b->elems);
+        }
+        free(b);
+        b = next;
+    }
+    box_arena_head = NULL;
+}
+
+/* =========================================================================
+ * Environment — linked list of scopes, each a flat array of name/Box* pairs.
+ *
+ * Refactored in T-113: entries store Box* instead of Value.
+ * The Box is allocated from the arena and outlives the scope.
+ * T-123: Scope exit sets alive = 0 on owned boxes.
  * ========================================================================= */
 
 typedef struct {
     char *name;
-    Value val;
+    Box  *box;
+    int   is_owner;
 } EnvEntry;
 
 struct Env {
@@ -31,45 +78,73 @@ Env *env_new(Env *parent) {
     return e;
 }
 
-static char *my_strdup(const char *s) {
-    if (s == NULL) return NULL;
-    char *copy = (char *)malloc(strlen(s) + 1);
-    if (copy) strcpy(copy, s);
-    return copy;
-}
-
-/* String values own their memory; clone on define/set, free on scope exit. */
+/* String values own their memory; clone on write to a Box. */
 static Value clone_value(Value v) {
-    if (v.type == TYPE_STR && v.as.s != NULL) {
+    if (v.type == TYPE_STR && !v.is_pointer && v.as.s != NULL) {
         Value cloned = v;
-        cloned.as.s  = my_strdup(v.as.s);
+        cloned.as.s  = dup_string(v.as.s);
         return cloned;
     }
     return v;
 }
 
 static void free_value(Value v) {
-    if (v.type == TYPE_STR && v.as.s != NULL) {
+    if (v.type == TYPE_STR && !v.is_pointer && v.as.s != NULL) {
         free(v.as.s);
     }
 }
 
+/* env_define — create a new variable in the current scope.
+ * Allocates a Box from the arena and stores the value in it. */
 void env_define(Env *e, const char *name, Value v) {
     if (e->count == e->capacity) {
         e->capacity *= 2;
         e->entries = (EnvEntry *)realloc(e->entries,
                                          sizeof(EnvEntry) * e->capacity);
     }
-    e->entries[e->count].name = my_strdup(name);
-    e->entries[e->count].val  = clone_value(v);
+    Box *b = box_new();
+    b->val = clone_value(v);
+    e->entries[e->count].name     = dup_string(name);
+    e->entries[e->count].box      = b;
+    e->entries[e->count].is_owner = 1;
     e->count++;
 }
 
+/* env_define_box — bind a name to an already-allocated Box (owned by this scope).
+ * Used for arrays, where the Box and its children are set up first. */
+void env_define_box(Env *e, const char *name, Box *box) {
+    if (e->count == e->capacity) {
+        e->capacity *= 2;
+        e->entries = (EnvEntry *)realloc(e->entries,
+                                         sizeof(EnvEntry) * e->capacity);
+    }
+    e->entries[e->count].name     = dup_string(name);
+    e->entries[e->count].box      = box;
+    e->entries[e->count].is_owner = 1;
+    e->count++;
+}
+
+/* env_define_box_alias — bind a name to a borrowed Box (not owned by this scope).
+ * Used for array parameters so caller's box is not marked dead when callee returns. */
+void env_define_box_alias(Env *e, const char *name, Box *box) {
+    if (e->count == e->capacity) {
+        e->capacity *= 2;
+        e->entries = (EnvEntry *)realloc(e->entries,
+                                         sizeof(EnvEntry) * e->capacity);
+    }
+    e->entries[e->count].name     = dup_string(name);
+    e->entries[e->count].box      = box;
+    e->entries[e->count].is_owner = 0;
+    e->count++;
+}
+
+/* env_get — read the value of a variable.
+ * Returns a clone of the value (caller owns strings). */
 int env_get(Env *e, const char *name, Value *out) {
     while (e != NULL) {
         for (int i = e->count - 1; i >= 0; i--) {
             if (strcmp(e->entries[i].name, name) == 0) {
-                *out = e->entries[i].val;
+                *out = clone_value(e->entries[i].box->val);
                 return 1;
             }
         }
@@ -78,12 +153,14 @@ int env_get(Env *e, const char *name, Value *out) {
     return 0;
 }
 
+/* env_set — update the value of an existing variable.
+ * Frees the old string data before overwriting. */
 int env_set(Env *e, const char *name, Value v) {
     while (e != NULL) {
         for (int i = e->count - 1; i >= 0; i--) {
             if (strcmp(e->entries[i].name, name) == 0) {
-                free_value(e->entries[i].val);
-                e->entries[i].val = clone_value(v);
+                free_value(e->entries[i].box->val);
+                e->entries[i].box->val = clone_value(v);
                 return 1;
             }
         }
@@ -92,11 +169,36 @@ int env_set(Env *e, const char *name, Value v) {
     return 0;
 }
 
+/* env_get_box — return the Box* itself.
+ * Needed for array element access and nao() targeting. */
+Box *env_get_box(Env *e, const char *name) {
+    while (e != NULL) {
+        for (int i = e->count - 1; i >= 0; i--) {
+            if (strcmp(e->entries[i].name, name) == 0) {
+                return e->entries[i].box;
+            }
+        }
+        e = e->parent;
+    }
+    return NULL;
+}
+
+/* env_free — mark owned boxes dead (alive = 0) and free entry names. Boxes are freed by the arena. */
 void env_free(Env *e) {
     if (e == NULL) return;
     for (int i = 0; i < e->count; i++) {
+        if (e->entries[i].is_owner && e->entries[i].box != NULL) {
+            e->entries[i].box->alive = 0;
+            if (e->entries[i].box->elems != NULL) {
+                for (int j = 0; j < e->entries[i].box->len; j++) {
+                    if (e->entries[i].box->elems[j] != NULL) {
+                        e->entries[i].box->elems[j]->alive = 0;
+                    }
+                }
+            }
+        }
         free(e->entries[i].name);
-        free_value(e->entries[i].val);
+        /* Box is NOT freed here — the arena owns it */
     }
     free(e->entries);
     free(e);
@@ -127,6 +229,7 @@ static void func_table_reset(void) {
 
 void interp_reset(void) {
     func_table_reset();
+    box_arena_free_all();
 }
 
 static void func_table_register(Node *fn_node) {
@@ -151,13 +254,19 @@ static Node *func_table_lookup(const char *name) {
  * ========================================================================= */
 
 static Value make_int(int i) {
-    Value v; v.type = TYPE_INT; v.as.i = i; return v;
+    Value v; v.type = TYPE_INT; v.is_pointer = 0; v.as.i = i; return v;
 }
 static Value make_float(double f) {
-    Value v; v.type = TYPE_FLOAT; v.as.f = f; return v;
+    Value v; v.type = TYPE_FLOAT; v.is_pointer = 0; v.as.f = f; return v;
 }
 static Value make_str(const char *s) {
-    Value v; v.type = TYPE_STR; v.as.s = my_strdup(s); return v;
+    Value v; v.type = TYPE_STR; v.is_pointer = 0; v.as.s = dup_string(s); return v;
+}
+static Value make_ptr(DataType base, Box *target) {
+    Value v; v.type = base; v.is_pointer = 1; v.as.ptr.base = base; v.as.ptr.target = target; return v;
+}
+static Value make_null_ptr(DataType base) {
+    Value v; v.type = base; v.is_pointer = 1; v.as.ptr.base = base; v.as.ptr.target = NULL; return v;
 }
 
 /* =========================================================================
@@ -190,11 +299,101 @@ static int read_next_input_token(InterpState *state, char *buf) {
 }
 
 /* =========================================================================
- * Forward declarations
+ * Array & Pointer helpers — bounds checking and element/lvalue access (T-113, T-123)
  * ========================================================================= */
 
+/* resolve_array_name — extract the variable name from an N_INDEX chain.
+ * Walks through nested N_INDEX nodes to find the N_VARIABLE at the base. */
+static const char *resolve_array_name(Node *node) {
+    while (node != NULL && node->type == N_INDEX) {
+        node = node->as.index_expr.target;
+    }
+    if (node != NULL && node->type == N_VARIABLE) {
+        return node->as.variable.name;
+    }
+    return "?";
+}
+
+static const char *resolve_target_name(Node *node) {
+    if (!node) return "pointer";
+    if (node->type == N_VARIABLE) return node->as.variable.name;
+    if (node->type == N_INDEX) return resolve_array_name(node);
+    if (node->type == N_CALL) return node->as.call.name;
+    if (node->type == N_DEREF) return resolve_target_name(node->as.deref_expr.operand);
+    return "pointer";
+}
+
+/* bounds_check — returns 1 if index is valid, 0 if out of range (with error). */
+static int bounds_check(InterpState *state, int index, int len,
+                        const char *name, int line) {
+    if (index < 0 || index >= len) {
+        err_addf(state->errors, E_RUNTIME, line, 0,
+                MSG_RT_INDEX_OUT, line, name, index, len);
+        state->halted = 1;
+        return 0;
+    }
+    return 1;
+}
+
+/* Forward declarations */
 static Value eval_expr(InterpState *state, Env *env, Node *expr);
 static void  exec_stmt(InterpState *state, Env *env, Node *stmt);
+
+/* resolve_index_box — given an N_INDEX node, evaluate the index expression,
+ * look up the array Box in the environment, bounds-check, and return the
+ * element Box.  Returns NULL on error (state->halted is set). */
+static Box *resolve_index_box(InterpState *state, Env *env, Node *index_node) {
+    const char *name = resolve_array_name(index_node);
+    Box *arr_box = env_get_box(env, name);
+    if (!arr_box || arr_box->elems == NULL) {
+        return NULL;
+    }
+
+    Value idx_val = eval_expr(state, env, index_node->as.index_expr.index);
+    if (state->halted) { free_value(idx_val); return NULL; }
+
+    int idx = idx_val.as.i;
+    free_value(idx_val);
+
+    if (!bounds_check(state, idx, arr_box->len, name, index_node->line)) {
+        return NULL;
+    }
+
+    return arr_box->elems[idx];
+}
+
+/* resolve_lvalue_box — resolves an lvalue node (N_VARIABLE, N_INDEX, N_DEREF)
+ * to its target Box. Handles runtime checks for null and dead pointers. */
+static Box *resolve_lvalue_box(InterpState *state, Env *env, Node *node) {
+    if (state->halted || !node) return NULL;
+    if (node->type == N_VARIABLE) {
+        return env_get_box(env, node->as.variable.name);
+    } else if (node->type == N_INDEX) {
+        return resolve_index_box(state, env, node);
+    } else if (node->type == N_DEREF) {
+        Value ptr_val = eval_expr(state, env, node->as.deref_expr.operand);
+        if (state->halted) { free_value(ptr_val); return NULL; }
+        if (!ptr_val.is_pointer || ptr_val.as.ptr.target == NULL) {
+            const char *name = resolve_target_name(node->as.deref_expr.operand);
+            err_addf(state->errors, E_RUNTIME, node->line, 0,
+                     MSG_RT_NULL_DEREF, node->line, name);
+            state->halted = 1;
+            free_value(ptr_val);
+            return NULL;
+        }
+        if (ptr_val.as.ptr.target->alive == 0) {
+            err_addf(state->errors, E_RUNTIME, node->line, 0,
+                     MSG_RT_DEAD_DEREF, node->line);
+            state->halted = 1;
+            free_value(ptr_val);
+            return NULL;
+        }
+        Box *target = ptr_val.as.ptr.target;
+        free_value(ptr_val);
+        return target;
+    }
+    return NULL;
+}
 
 /* =========================================================================
  * eval_expr — evaluates an expression node and returns its Value.
@@ -204,7 +403,7 @@ static void  exec_stmt(InterpState *state, Env *env, Node *stmt);
  * ========================================================================= */
 
 static Value eval_expr(InterpState *state, Env *env, Node *expr) {
-    Value dummy = {TYPE_NONE, {0}};
+    Value dummy = {TYPE_NONE, 0, {0}};
     if (state->halted || !expr) return dummy;
 
     switch (expr->type) {
@@ -220,18 +419,54 @@ static Value eval_expr(InterpState *state, Env *env, Node *expr) {
         case N_VARIABLE: {
             Value val;
             if (env_get(env, expr->as.variable.name, &val)) {
-                return clone_value(val);
+                return val; /* env_get already clones */
             }
             /* Semantic analysis should have caught undeclared variables;
              * returning dummy here avoids a crash if it somehow slips through. */
             return dummy;
         }
 
-        case N_ASSIGN: {
-            Value val = eval_expr(state, env, expr->as.assign.value);
-            if (state->halted) { free_value(val); return dummy; }
-            env_set(env, expr->as.assign.name, val);
-            return val; /* ownership transfers to caller */
+        /* T-113: array element read — talika[i] */
+        case N_INDEX: {
+            Box *elem = resolve_index_box(state, env, expr);
+            if (!elem) return dummy;
+            return clone_value(elem->val);
+        }
+
+        /* T-123: address-of — x.erthikana() / talika[i].erthikana() */
+        case N_ADDR: {
+            Box *target_box = resolve_lvalue_box(state, env, expr->as.addr_expr.operand);
+            if (state->halted || !target_box) return dummy;
+            return make_ptr(expr->inferred, target_box);
+        }
+
+        /* T-123: dereference — p.erman() */
+        case N_DEREF: {
+            Value ptr_val = eval_expr(state, env, expr->as.deref_expr.operand);
+            if (state->halted) { free_value(ptr_val); return dummy; }
+            if (!ptr_val.is_pointer || ptr_val.as.ptr.target == NULL) {
+                const char *name = resolve_target_name(expr->as.deref_expr.operand);
+                err_addf(state->errors, E_RUNTIME, expr->line, 0,
+                         MSG_RT_NULL_DEREF, expr->line, name);
+                state->halted = 1;
+                free_value(ptr_val);
+                return dummy;
+            }
+            if (ptr_val.as.ptr.target->alive == 0) {
+                err_addf(state->errors, E_RUNTIME, expr->line, 0,
+                         MSG_RT_DEAD_DEREF, expr->line);
+                state->halted = 1;
+                free_value(ptr_val);
+                return dummy;
+            }
+            Value result = clone_value(ptr_val.as.ptr.target->val);
+            free_value(ptr_val);
+            return result;
+        }
+
+        /* T-123: null pointer literal — faka */
+        case N_NULL: {
+            return make_null_ptr(expr->inferred ? expr->inferred : TYPE_INT);
         }
 
         case N_BINARY: {
@@ -242,6 +477,18 @@ static Value eval_expr(InterpState *state, Env *env, Node *expr) {
 
             Value result = dummy;
             TokenType op = expr->as.binary.op;
+
+            /* T-121/T-123: Pointer comparison (== and != only) */
+            if (left.is_pointer || right.is_pointer) {
+                Box *l_target = left.is_pointer ? left.as.ptr.target : NULL;
+                Box *r_target = right.is_pointer ? right.as.ptr.target : NULL;
+                int eq = (l_target == r_target);
+                if (op == T_EQ)       result = make_int(eq);
+                else if (op == T_NEQ) result = make_int(!eq);
+                free_value(left);
+                free_value(right);
+                return result;
+            }
 
             /* Division-by-zero guard — checked before the arithmetic */
             if ((op == T_SLASH || op == T_MOD) && expr->inferred == TYPE_INT) {
@@ -345,12 +592,26 @@ static Value eval_expr(InterpState *state, Env *env, Node *expr) {
              * argument expressions are evaluated in the caller's scope. */
             int argc = expr->as.call.argc;
             Value *arg_vals = (Value *)malloc(sizeof(Value) * (argc > 0 ? argc : 1));
+            Box **arg_boxes = (Box **)calloc(argc > 0 ? argc : 1, sizeof(Box *));
             for (int i = 0; i < argc; i++) {
-                arg_vals[i] = eval_expr(state, env, expr->as.call.args[i]);
-                if (state->halted) {
-                    for (int j = 0; j <= i; j++) free_value(arg_vals[j]);
-                    free(arg_vals);
-                    return dummy;
+                int expected_arr = 0;
+                if (fn && i < fn->as.func_decl.param_count) {
+                    expected_arr = (fn->as.func_decl.params[i]->as.var_decl.array_size == -1);
+                }
+                
+                if (expected_arr) {
+                    if (expr->as.call.args[i]->type == N_VARIABLE) {
+                        arg_boxes[i] = env_get_box(env, expr->as.call.args[i]->as.variable.name);
+                    }
+                    arg_vals[i] = dummy;
+                } else {
+                    arg_vals[i] = eval_expr(state, env, expr->as.call.args[i]);
+                    if (state->halted) {
+                        for (int j = 0; j <= i; j++) free_value(arg_vals[j]);
+                        free(arg_vals);
+                        free(arg_boxes);
+                        return dummy;
+                    }
                 }
             }
 
@@ -365,10 +626,18 @@ static Value eval_expr(InterpState *state, Env *env, Node *expr) {
             for (int i = 0; i < param_count && i < argc; i++) {
                 /* Parameter nodes are var_decl nodes stored in params array */
                 const char *pname = fn->as.func_decl.params[i]->as.var_decl.name;
-                env_define(frame, pname, arg_vals[i]);
+                int is_arr = (fn->as.func_decl.params[i]->as.var_decl.array_size == -1);
+                if (is_arr) {
+                    if (arg_boxes[i]) {
+                        env_define_box_alias(frame, pname, arg_boxes[i]);
+                    }
+                } else {
+                    env_define(frame, pname, arg_vals[i]);
+                }
             }
             for (int i = 0; i < argc; i++) free_value(arg_vals[i]);
             free(arg_vals);
+            free(arg_boxes);
 
             /* Execute the function body */
             state->call_depth++;
@@ -421,10 +690,80 @@ static void exec_stmt(InterpState *state, Env *env, Node *stmt) {
         }
 
         case N_VAR_DECL: {
-            Value val = {TYPE_NONE, {0}};
+            /* T-123: pointer declaration */
+            if (stmt->as.var_decl.is_pointer) {
+                Value val = {TYPE_NONE, 1, {0}};
+                if (stmt->as.var_decl.init) {
+                    val = eval_expr(state, env, stmt->as.var_decl.init);
+                    if (state->halted) { free_value(val); return; }
+                } else {
+                    val = make_null_ptr(stmt->as.var_decl.t);
+                }
+                env_define(env, stmt->as.var_decl.name, val);
+                free_value(val);
+                break;
+            }
+
+            /* T-113: array declaration */
+            if (stmt->as.var_decl.array_size > 0) {
+                int size = stmt->as.var_decl.array_size;
+                Box *arr = box_new();
+                arr->len   = size;
+                arr->elems = (Box **)malloc(sizeof(Box *) * size);
+
+                /* Allocate element boxes and default-initialise */
+                DataType elem_type = stmt->as.var_decl.t;
+                for (int i = 0; i < size; i++) {
+                    Box *elem = box_new();
+                    if (elem_type == TYPE_INT)        elem->val = make_int(0);
+                    else if (elem_type == TYPE_FLOAT)  elem->val = make_float(0.0);
+                    else if (elem_type == TYPE_STR)    elem->val = make_str("");
+                    arr->elems[i] = elem;
+                }
+
+                /* Initialiser list: overwrite the first N elements */
+                if (stmt->as.var_decl.init &&
+                    stmt->as.var_decl.init->type == N_ARR_INIT) {
+                    Node *init = stmt->as.var_decl.init;
+                    for (int i = 0; i < init->as.arr_init.count && i < size; i++) {
+                        Value v = eval_expr(state, env, init->as.arr_init.items[i]);
+                        if (state->halted) { free_value(v); env_define_box(env, stmt->as.var_decl.name, arr); return; }
+
+                        /* Type coercion: match element type */
+                        if (elem_type == TYPE_INT && v.type == TYPE_FLOAT) {
+                            int iv = (int)v.as.f;
+                            free_value(v);
+                            v = make_int(iv);
+                        } else if (elem_type == TYPE_FLOAT && v.type == TYPE_INT) {
+                            double fv = (double)v.as.i;
+                            free_value(v);
+                            v = make_float(fv);
+                        }
+
+                        free_value(arr->elems[i]->val);
+                        arr->elems[i]->val = v; /* transfer ownership */
+                    }
+                }
+
+                env_define_box(env, stmt->as.var_decl.name, arr);
+                break;
+            }
+
+            /* Scalar declaration */
+            Value val = {TYPE_NONE, 0, {0}};
             if (stmt->as.var_decl.init) {
                 val = eval_expr(state, env, stmt->as.var_decl.init);
                 if (state->halted) { free_value(val); return; }
+                
+                if (stmt->as.var_decl.t == TYPE_INT && val.type == TYPE_FLOAT) {
+                    int i_val = (int)val.as.f;
+                    free_value(val);
+                    val = make_int(i_val);
+                } else if (stmt->as.var_decl.t == TYPE_FLOAT && val.type == TYPE_INT) {
+                    double f_val = (double)val.as.i;
+                    free_value(val);
+                    val = make_float(f_val);
+                }
             } else {
                 /* Default-initialise to zero / empty string */
                 if      (stmt->as.var_decl.t == TYPE_INT)   val = make_int(0);
@@ -457,8 +796,7 @@ static void exec_stmt(InterpState *state, Env *env, Node *stmt) {
         case N_INPUT: {
             /* nao(x) — read the next token from the supplied input string.
              * Numeric formatting: attempt atoi/atof based on the variable's
-             * declared type in the environment.  For simplicity, store as a
-             * string and convert — the declared type tells us the target. */
+             * declared type in the environment. */
             char token_buf[INPUT_TOKEN_MAX];
             if (!read_next_input_token(state, token_buf)) {
                     err_addf(state->errors, E_RUNTIME, stmt->line, 0,
@@ -467,11 +805,49 @@ static void exec_stmt(InterpState *state, Env *env, Node *stmt) {
                 return;
             }
 
-            /* Determine the variable's declared type to coerce correctly.
-             * env_get gives us the current value; its type field tells us. */
+            Node *target = stmt->as.input_stmt.target;
+
+            /* T-123: nao(p.erman()) — input into dereferenced pointer */
+            if (target->type == N_DEREF) {
+                Box *elem = resolve_lvalue_box(state, env, target);
+                if (!elem) return;
+
+                Value new_val = {TYPE_NONE, 0, {0}};
+                if (elem->val.type == TYPE_INT) {
+                    new_val = make_int(atoi(token_buf));
+                } else if (elem->val.type == TYPE_FLOAT) {
+                    new_val = make_float(atof(token_buf));
+                } else {
+                    new_val = make_str(token_buf);
+                }
+                free_value(elem->val);
+                elem->val = new_val;
+                break;
+            }
+
+            /* T-113: nao(talika[i]) — input into array element */
+            if (target->type == N_INDEX) {
+                Box *elem = resolve_index_box(state, env, target);
+                if (!elem) return;
+
+                Value new_val = {TYPE_NONE, 0, {0}};
+                if (elem->val.type == TYPE_INT) {
+                    new_val = make_int(atoi(token_buf));
+                } else if (elem->val.type == TYPE_FLOAT) {
+                    new_val = make_float(atof(token_buf));
+                } else {
+                    new_val = make_str(token_buf);
+                }
+                free_value(elem->val);
+                elem->val = new_val; /* transfer ownership */
+                break;
+            }
+
+            /* Scalar nao(x) */
             Value current;
-            Value new_val = {TYPE_NONE, {0}};
-            if (env_get(env, stmt->as.input_stmt.name, &current)) {
+            Value new_val = {TYPE_NONE, 0, {0}};
+            const char *name = target->as.variable.name;
+            if (env_get(env, name, &current)) {
                 if (current.type == TYPE_INT) {
                     new_val = make_int(atoi(token_buf));
                 } else if (current.type == TYPE_FLOAT) {
@@ -480,12 +856,279 @@ static void exec_stmt(InterpState *state, Env *env, Node *stmt) {
                     /* TYPE_STR: store the raw token */
                     new_val = make_str(token_buf);
                 }
+                free_value(current); /* env_get clones strings */
             } else {
                 /* Variable not found — store as int (safe fallback) */
                 new_val = make_int(atoi(token_buf));
             }
-            env_set(env, stmt->as.input_stmt.name, new_val);
+            env_set(env, name, new_val);
             free_value(new_val);
+            break;
+        }
+
+        case N_ASSIGN: {
+            Value val = eval_expr(state, env, stmt->as.assign.value);
+            if (state->halted) { free_value(val); return; }
+
+            Node *target = stmt->as.assign.target;
+
+            /* T-123: pointer dereference assignment — p.erman() = expr / p.erman() += expr */
+            if (target->type == N_DEREF) {
+                Box *elem = resolve_lvalue_box(state, env, target);
+                if (!elem) { free_value(val); return; }
+
+                if (stmt->as.assign.op == T_ASSIGN) {
+                    /* Type coercion */
+                    if (elem->val.type == TYPE_INT && val.type == TYPE_FLOAT && !val.is_pointer) {
+                        int iv = (int)val.as.f;
+                        free_value(val);
+                        val = make_int(iv);
+                    } else if (elem->val.type == TYPE_FLOAT && val.type == TYPE_INT && !val.is_pointer) {
+                        double fv = (double)val.as.i;
+                        free_value(val);
+                        val = make_float(fv);
+                    }
+                    free_value(elem->val);
+                    elem->val = val; /* transfer ownership */
+                } else {
+                    /* Compound assignment on dereference */
+                    Value current = elem->val;
+                    if (elem->val.type == TYPE_INT) {
+                        double l = (double)current.as.i;
+                        double r = (val.type == TYPE_INT) ? (double)val.as.i : val.as.f;
+                        switch (stmt->as.assign.op) {
+                            case T_PLUS_EQ:  l += r; break;
+                            case T_MINUS_EQ: l -= r; break;
+                            case T_STAR_EQ:  l *= r; break;
+                            case T_SLASH_EQ:
+                                if (r == 0.0) {
+                                    err_addf(state->errors, E_RUNTIME, stmt->line, 0, MSG_ERR_DIV_ZERO, stmt->line);
+                                    state->halted = 1; free_value(val); return;
+                                }
+                                l /= r; break;
+                            case T_MOD_EQ:
+                                if ((int)r == 0) {
+                                    err_addf(state->errors, E_RUNTIME, stmt->line, 0, MSG_ERR_DIV_ZERO, stmt->line);
+                                    state->halted = 1; free_value(val); return;
+                                }
+                                l = (double)((int)l % (int)r); break;
+                            default: break;
+                        }
+                        free_value(val);
+                        elem->val = make_int((int)l);
+                    } else if (elem->val.type == TYPE_FLOAT) {
+                        double l = (current.type == TYPE_INT) ? (double)current.as.i : current.as.f;
+                        double r = (val.type == TYPE_INT) ? (double)val.as.i : val.as.f;
+                        switch (stmt->as.assign.op) {
+                            case T_PLUS_EQ:  l += r; break;
+                            case T_MINUS_EQ: l -= r; break;
+                            case T_STAR_EQ:  l *= r; break;
+                            case T_SLASH_EQ:
+                                if (r == 0.0) {
+                                    err_addf(state->errors, E_RUNTIME, stmt->line, 0, MSG_ERR_DIV_ZERO, stmt->line);
+                                    state->halted = 1; free_value(val); return;
+                                }
+                                l /= r; break;
+                            default: break;
+                        }
+                        free_value(val);
+                        free_value(elem->val);
+                        elem->val = make_float(l);
+                    } else {
+                        free_value(val);
+                    }
+                }
+                break;
+            }
+
+            /* T-113: array element assignment — talika[i] = expr / talika[i] += expr */
+            if (target->type == N_INDEX) {
+                Box *elem = resolve_index_box(state, env, target);
+                if (!elem) { free_value(val); return; }
+
+                if (stmt->as.assign.op == T_ASSIGN) {
+                    /* Type coercion */
+                    if (stmt->inferred == TYPE_INT && val.type == TYPE_FLOAT && !val.is_pointer) {
+                        int iv = (int)val.as.f;
+                        free_value(val);
+                        val = make_int(iv);
+                    } else if (stmt->inferred == TYPE_FLOAT && val.type == TYPE_INT && !val.is_pointer) {
+                        double fv = (double)val.as.i;
+                        free_value(val);
+                        val = make_float(fv);
+                    }
+                    free_value(elem->val);
+                    elem->val = val; /* transfer ownership */
+                } else {
+                    /* Compound assignment on array element */
+                    Value current = elem->val;
+                    if (stmt->inferred == TYPE_INT) {
+                        double l = (double)current.as.i;
+                        double r = (val.type == TYPE_INT) ? (double)val.as.i : val.as.f;
+                        switch (stmt->as.assign.op) {
+                            case T_PLUS_EQ:  l += r; break;
+                            case T_MINUS_EQ: l -= r; break;
+                            case T_STAR_EQ:  l *= r; break;
+                            case T_SLASH_EQ:
+                                if (r == 0.0) {
+                                    err_addf(state->errors, E_RUNTIME, stmt->line, 0, MSG_ERR_DIV_ZERO, stmt->line);
+                                    state->halted = 1; free_value(val); return;
+                                }
+                                l /= r; break;
+                            case T_MOD_EQ:
+                                if ((int)r == 0) {
+                                    err_addf(state->errors, E_RUNTIME, stmt->line, 0, MSG_ERR_DIV_ZERO, stmt->line);
+                                    state->halted = 1; free_value(val); return;
+                                }
+                                l = (double)((int)l % (int)r); break;
+                            default: break;
+                        }
+                        free_value(val);
+                        /* No need to free_value on old elem->val for int (no string) */
+                        elem->val = make_int((int)l);
+                    } else if (stmt->inferred == TYPE_FLOAT) {
+                        double l = (current.type == TYPE_INT) ? (double)current.as.i : current.as.f;
+                        double r = (val.type == TYPE_INT) ? (double)val.as.i : val.as.f;
+                        switch (stmt->as.assign.op) {
+                            case T_PLUS_EQ:  l += r; break;
+                            case T_MINUS_EQ: l -= r; break;
+                            case T_STAR_EQ:  l *= r; break;
+                            case T_SLASH_EQ:
+                                if (r == 0.0) {
+                                    err_addf(state->errors, E_RUNTIME, stmt->line, 0, MSG_ERR_DIV_ZERO, stmt->line);
+                                    state->halted = 1; free_value(val); return;
+                                }
+                                l /= r; break;
+                            default: break;
+                        }
+                        free_value(val);
+                        free_value(elem->val);
+                        elem->val = make_float(l);
+                    } else {
+                        free_value(val);
+                    }
+                }
+                break;
+            }
+
+            /* Scalar / pointer variable assignment */
+            const char *name = target->as.variable.name;
+            
+            if (stmt->as.assign.op == T_ASSIGN) {
+                if (stmt->inferred == TYPE_INT && val.type == TYPE_FLOAT && !val.is_pointer) {
+                    int i_val = (int)val.as.f;
+                    free_value(val);
+                    val = make_int(i_val);
+                } else if (stmt->inferred == TYPE_FLOAT && val.type == TYPE_INT && !val.is_pointer) {
+                    double f_val = (double)val.as.i;
+                    free_value(val);
+                    val = make_float(f_val);
+                }
+            } else {
+                Value current;
+                if (env_get(env, name, &current)) {
+                    if (stmt->inferred == TYPE_INT) {
+                        double l = (double)current.as.i;
+                        double r = (val.type == TYPE_INT) ? (double)val.as.i : val.as.f;
+                        switch (stmt->as.assign.op) {
+                            case T_PLUS_EQ:  l += r; break;
+                            case T_MINUS_EQ: l -= r; break;
+                            case T_STAR_EQ:  l *= r; break;
+                            case T_SLASH_EQ: 
+                                if (r == 0.0) {
+                                    err_addf(state->errors, E_RUNTIME, stmt->line, 0, MSG_ERR_DIV_ZERO, stmt->line);
+                                    state->halted = 1; free_value(val); free_value(current); return;
+                                }
+                                l /= r; break;
+                            case T_MOD_EQ:
+                                if ((int)r == 0) {
+                                    err_addf(state->errors, E_RUNTIME, stmt->line, 0, MSG_ERR_DIV_ZERO, stmt->line);
+                                    state->halted = 1; free_value(val); free_value(current); return;
+                                }
+                                l = (double)((int)l % (int)r); break;
+                            default: break;
+                        }
+                        free_value(val);
+                        val = make_int((int)l);
+                    } else if (stmt->inferred == TYPE_FLOAT) {
+                        double l = (current.type == TYPE_INT) ? (double)current.as.i : current.as.f;
+                        double r = (val.type == TYPE_INT) ? (double)val.as.i : val.as.f;
+                        switch (stmt->as.assign.op) {
+                            case T_PLUS_EQ:  l += r; break;
+                            case T_MINUS_EQ: l -= r; break;
+                            case T_STAR_EQ:  l *= r; break;
+                            case T_SLASH_EQ:
+                                if (r == 0.0) {
+                                    err_addf(state->errors, E_RUNTIME, stmt->line, 0, MSG_ERR_DIV_ZERO, stmt->line);
+                                    state->halted = 1; free_value(val); free_value(current); return;
+                                }
+                                l /= r; break;
+                            default: break;
+                        }
+                        free_value(val);
+                        val = make_float(l);
+                    }
+                    free_value(current);
+                }
+            }
+            
+            env_set(env, name, val);
+            free_value(val);
+            break;
+        }
+
+        case N_INCDEC: {
+            Node *target = stmt->as.incdec.target;
+
+            /* T-123: pointer dereference inc/dec — p.erman()++ */
+            if (target->type == N_DEREF) {
+                Box *elem = resolve_lvalue_box(state, env, target);
+                if (!elem) return;
+
+                if (elem->val.type == TYPE_INT) {
+                    elem->val.as.i += (stmt->as.incdec.is_inc ? 1 : -1);
+                } else if (elem->val.type == TYPE_FLOAT) {
+                    double v = (elem->val.type == TYPE_INT) ? (double)elem->val.as.i : elem->val.as.f;
+                    v += (stmt->as.incdec.is_inc ? 1.0 : -1.0);
+                    free_value(elem->val);
+                    elem->val = make_float(v);
+                }
+                break;
+            }
+
+            /* T-113: array element inc/dec — talika[i]++ */
+            if (target->type == N_INDEX) {
+                Box *elem = resolve_index_box(state, env, target);
+                if (!elem) return;
+
+                if (stmt->inferred == TYPE_INT) {
+                    elem->val.as.i += (stmt->as.incdec.is_inc ? 1 : -1);
+                } else if (stmt->inferred == TYPE_FLOAT) {
+                    double v = (elem->val.type == TYPE_INT) ? (double)elem->val.as.i : elem->val.as.f;
+                    v += (stmt->as.incdec.is_inc ? 1.0 : -1.0);
+                    free_value(elem->val);
+                    elem->val = make_float(v);
+                }
+                break;
+            }
+
+            /* Scalar inc/dec */
+            Value current;
+            const char *name = target->as.variable.name;
+            if (env_get(env, name, &current)) {
+                Value new_val = {TYPE_NONE, 0, {0}};
+                if (stmt->inferred == TYPE_INT) {
+                    new_val = make_int(current.as.i + (stmt->as.incdec.is_inc ? 1 : -1));
+                } else if (stmt->inferred == TYPE_FLOAT) {
+                    double val = (current.type == TYPE_INT) ? (double)current.as.i : current.as.f;
+                    new_val = make_float(val + (stmt->as.incdec.is_inc ? 1.0 : -1.0));
+                }
+                if (new_val.type != TYPE_NONE) {
+                    env_set(env, name, new_val);
+                    free_value(new_val);
+                }
+                free_value(current);
+            }
             break;
         }
 
@@ -558,9 +1201,8 @@ static void exec_stmt(InterpState *state, Env *env, Node *stmt) {
                 }
 
                 if (stmt->as.for_stmt.step) {
-                    Value step_val = eval_expr(state, env, stmt->as.for_stmt.step);
-                    if (state->halted) { free_value(step_val); return; }
-                    free_value(step_val);
+                    exec_stmt(state, env, stmt->as.for_stmt.step);
+                    if (state->halted) return;
                 }
             }
             break;
@@ -568,7 +1210,7 @@ static void exec_stmt(InterpState *state, Env *env, Node *stmt) {
 
         case N_RETURN: {
             /* ferot — evaluate the optional expression and signal the caller */
-            Value ret = {TYPE_NONE, {0}};
+            Value ret = {TYPE_NONE, 0, {0}};
             if (stmt->as.return_stmt.expr) {
                 ret = eval_expr(state, env, stmt->as.return_stmt.expr);
                 if (state->halted) { free_value(ret); return; }
@@ -625,7 +1267,7 @@ void interp_run(Node *program, StrBuf *out, ErrorList *errors,
     state.stdin_data = (stdin_data != NULL) ? stdin_data : "";
     state.stdin_pos  = 0;
     state.returning  = 0;
-    state.return_val = (Value){TYPE_NONE, {0}};
+    state.return_val = (Value){TYPE_NONE, 0, {0}};
     state.breaking   = 0;
 
     Env *global_env = env_new(NULL);
@@ -638,11 +1280,14 @@ void interp_run(Node *program, StrBuf *out, ErrorList *errors,
          * clear it defensively to avoid hanging the interpreter. */
         if (state.returning) {
             free_value(state.return_val);
-            state.return_val = (Value){TYPE_NONE, {0}};
+            state.return_val = (Value){TYPE_NONE, 0, {0}};
             state.returning  = 0;
         }
     }
 
     env_free(global_env);
-}
 
+    /* Free all boxes allocated during this run.
+     * Must happen after env_free (which only frees names, not boxes). */
+    box_arena_free_all();
+}

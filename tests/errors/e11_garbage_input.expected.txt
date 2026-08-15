@@ -4,4 +4,3 @@ Line 1: Ochena character '#'.
 Line 1: ";" missing.
 Line ses korte semicolon (;) dao.
 Line 1: ekhane expression deya hoy nai.
-Read file 'D:\compiler project\tests\errors\e11_garbage_input.bnl', length: 21 bytes

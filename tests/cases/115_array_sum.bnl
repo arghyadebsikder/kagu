@@ -1,0 +1,10 @@
+// sum of n numbers read with nao
+shongkha n;
+nao(n);
+shongkha t sorbochho(100);
+shongkha sum = 0;
+chalao (shongkha i = 0; i < n; i++) {
+    nao(t[i]);
+    sum += t[i];
+}
+dekhao(sum, "\n");

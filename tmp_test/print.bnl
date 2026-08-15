@@ -1,7 +1,0 @@
-shongkha x = 5;
-doshomik y = 2.5;
-lekha n = "Rafi";
-dekhao("Name: ", n, " Age: ", x, " GPA: ", y, "\n");
-dekhao("100% done\n");
-nao(x);
-nao(n);

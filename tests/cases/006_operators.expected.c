@@ -6,4 +6,3 @@ int main(void) {
     printf("%d", y);
     return 0;
 }
-Read file 'D:\compiler project\tests\cases\006_operators.bnl', length: 54 bytes

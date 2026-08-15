@@ -1,5 +1,4 @@
-﻿Read file 'D:\compiler project\tests\cases\009_if_else_if.bnl', length: 121 bytes
-#include <stdio.h>
+﻿#include <stdio.h>
 #include <string.h>
 
 int main(void) {

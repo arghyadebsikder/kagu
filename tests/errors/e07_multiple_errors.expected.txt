@@ -3,4 +3,3 @@ Line 2: string er ses e " nai.
 Line 1: ";" missing.
 Line ses korte semicolon (;) dao.
 Line 3: ekhane expression deya hoy nai.
-Read file 'D:\compiler project\tests\errors\e07_multiple_errors.bnl', length: 48 bytes

@@ -41,6 +41,16 @@ typedef enum {
     T_AND,
     T_OR,
     T_BANG,
+    T_INC,
+    T_DEC,
+    T_PLUS_EQ,
+    T_MINUS_EQ,
+    T_STAR_EQ,
+    T_SLASH_EQ,
+    T_MOD_EQ,
+    T_LBRACKET,
+    T_RBRACKET,
+    T_DOT,
     T_LPAREN,
     T_RPAREN,
     T_LBRACE,
@@ -49,6 +59,12 @@ typedef enum {
     T_COMMA,
 
     /* Special */
+    T_ARRSIZE,
+    T_POINTER,
+    T_ADDR,
+    T_DEREF,
+    T_NULL,
+    T_LENGTH,
     T_EOF
 } TokenType;
 

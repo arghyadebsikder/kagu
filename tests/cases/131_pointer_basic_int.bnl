@@ -1,0 +1,5 @@
+shongkha x = 10;
+shongkha pointer p = x.erthikana();
+dekhao(p.erman(), "\n");
+p.erman() = 25;
+dekhao(x, " ", p.erman(), "\n");

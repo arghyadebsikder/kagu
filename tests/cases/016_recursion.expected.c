@@ -12,4 +12,3 @@ int main(void) {
     printf("%d", fact(5));
     return 0;
 }
-Read file 'D:\compiler project\tests\cases\016_recursion.bnl', length: 126 bytes

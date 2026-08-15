@@ -106,3 +106,10 @@ void sb_free(StrBuf *b) {
     }
     sb_init(b);
 }
+
+char *dup_string(const char *s) {
+    if (!s) return NULL;
+    char *copy = malloc(strlen(s) + 1);
+    if (copy) strcpy(copy, s);
+    return copy;
+}

@@ -3,7 +3,7 @@
 #include <string.h>
 #include <stdio.h>
 #include "keywords.h"
-
+#include "strbuf.h"
 #define MAX_SCOPES 256
 #define MAX_SYMBOLS_PER_SCOPE 1024
 
@@ -39,6 +39,12 @@ void st_pop_scope(void) {
         if (s->symbols[i].param_types) {
             free(s->symbols[i].param_types);
         }
+        if (s->symbols[i].param_arrs) {
+            free(s->symbols[i].param_arrs);
+        }
+        if (s->symbols[i].param_ptrs) {
+            free(s->symbols[i].param_ptrs);
+        }
     }
     s->count = 0;
 }
@@ -49,7 +55,7 @@ void st_free(void) {
     }
 }
 
-int st_declare(const char *name, DataType t, int line) {
+int st_declare(const char *name, DataType t, int line, int array_size, int is_pointer) {
     if (scope_depth == 0) {
         return 0; // Should push at least one global scope
     }
@@ -66,12 +72,16 @@ int st_declare(const char *name, DataType t, int line) {
     }
     
     Symbol *sym = &s->symbols[s->count++];
-    sym->name = strdup(name);
+    sym->name = dup_string(name);
     sym->type = t;
     sym->is_function = 0;
     sym->param_count = 0;
     sym->declared_line = line;
     sym->param_types = NULL;
+    sym->param_arrs = NULL;
+    sym->param_ptrs = NULL;
+    sym->array_size = array_size;
+    sym->is_pointer = is_pointer;
     
     return 1;
 }

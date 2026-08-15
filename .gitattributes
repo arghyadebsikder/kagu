@@ -1,0 +1,2 @@
+*.bnl text eol=lf
+*.expected.c text eol=lf

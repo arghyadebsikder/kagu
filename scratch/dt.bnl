@@ -1,9 +1,0 @@
-
-shongkha i;
-nao(x);
-chalao(i=1;i<=x;i=i+1{
-    jodi(i%2==0){
-        dekhao(i);
-        dekhao("\n";
-    }
-}

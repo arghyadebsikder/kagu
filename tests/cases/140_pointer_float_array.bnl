@@ -1,0 +1,6 @@
+doshomik t sorbochho(3) = {1.5, 2.5, 3.5};
+doshomik pointer p = t[0].erthikana();
+p.erman() = 10.5;
+p = t[2].erthikana();
+p.erman() = 30.5;
+dekhao(t[0], " ", t[1], " ", t[2], "\n");

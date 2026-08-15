@@ -1,0 +1,2 @@
+--- errors (1) ---
+Line 2: pointer "p" faka, man pawa jabe na.

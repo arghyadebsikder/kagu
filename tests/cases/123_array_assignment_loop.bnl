@@ -1,0 +1,5 @@
+shongkha t sorbochho(3);
+t[0] = 100;
+t[1] = 200;
+t[2] = t[0] + t[1];
+dekhao(t[2], "\n");

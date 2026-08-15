@@ -77,16 +77,22 @@ void ast_arena_free_all(void) {
                 free(n->as.call.args);
                 break;
             case N_INPUT:
-                free(n->as.input_stmt.name);
-                break;
             case N_ASSIGN:
-                free(n->as.assign.name);
                 break;
             case N_VARIABLE:
                 free(n->as.variable.name);
                 break;
             case N_LITERAL_STR:
                 free(n->as.str.value);
+                break;
+            case N_ARR_INIT:
+                free(n->as.arr_init.items);
+                break;
+            case N_INDEX:
+            case N_LENGTH:
+            case N_ADDR:
+            case N_DEREF:
+            case N_NULL:
                 break;
             default:
                 break;
@@ -147,12 +153,20 @@ static void ast_print(Node *n, int level, StrBuf *sb) {
                 ast_print(n->as.program.items[i], level + 1, sb);
             }
             break;
-        case N_VAR_DECL:
-            sb_appendf(sb, "VarDecl %s %s\n", type_to_str(n->as.var_decl.t), n->as.var_decl.name);
+        case N_VAR_DECL: {
+            const char *ptr_str = n->as.var_decl.is_pointer ? "*" : "";
+            if (n->as.var_decl.array_size > 0) {
+                sb_appendf(sb, "VarDecl %s %s%s[%d]\n", type_to_str(n->as.var_decl.t), ptr_str, n->as.var_decl.name, n->as.var_decl.array_size);
+            } else if (n->as.var_decl.array_size == -1) {
+                sb_appendf(sb, "VarDecl %s %s%s[]\n", type_to_str(n->as.var_decl.t), ptr_str, n->as.var_decl.name);
+            } else {
+                sb_appendf(sb, "VarDecl %s %s%s\n", type_to_str(n->as.var_decl.t), ptr_str, n->as.var_decl.name);
+            }
             if (n->as.var_decl.init) {
                 ast_print(n->as.var_decl.init, level + 1, sb);
             }
             break;
+        }
         case N_FUNC_DECL:
             sb_appendf(sb, "FuncDecl %s %s\n", type_to_str(n->as.func_decl.ret_type), n->as.func_decl.name);
             for (int i = 0; i < n->as.func_decl.param_count; i++) {
@@ -204,7 +218,8 @@ static void ast_print(Node *n, int level, StrBuf *sb) {
             }
             break;
         case N_INPUT:
-            sb_appendf(sb, "Input %s\n", n->as.input_stmt.name);
+            sb_append(sb, "Input\n");
+            ast_print(n->as.input_stmt.target, level + 1, sb);
             break;
         case N_EXPR_STMT:
             sb_append(sb, "ExprStmt\n");
@@ -220,8 +235,13 @@ static void ast_print(Node *n, int level, StrBuf *sb) {
             ast_print(n->as.unary.operand, level + 1, sb);
             break;
         case N_ASSIGN:
-            sb_appendf(sb, "Assign %s\n", n->as.assign.name);
+            sb_appendf(sb, "Assign %s\n", op_to_str(n->as.assign.op));
+            ast_print(n->as.assign.target, level + 1, sb);
             ast_print(n->as.assign.value, level + 1, sb);
+            break;
+        case N_INCDEC:
+            sb_appendf(sb, "IncDec %s\n", n->as.incdec.is_inc ? "++" : "--");
+            ast_print(n->as.incdec.target, level + 1, sb);
             break;
         case N_CALL:
             sb_appendf(sb, "Call %s\n", n->as.call.name);
@@ -237,6 +257,32 @@ static void ast_print(Node *n, int level, StrBuf *sb) {
             break;
         case N_VARIABLE:
             sb_appendf(sb, "Variable %s\n", n->as.variable.name);
+            break;
+        case N_INDEX:
+            sb_append(sb, "Index\n");
+            ast_print(n->as.index_expr.target, level + 1, sb);
+            ast_print(n->as.index_expr.index, level + 1, sb);
+            break;
+        case N_LENGTH:
+            sb_append(sb, "Length\n");
+            ast_print(n->as.length_expr.target, level + 1, sb);
+            break;
+        case N_ARR_INIT:
+            sb_append(sb, "ArrInit\n");
+            for (int i = 0; i < n->as.arr_init.count; i++) {
+                ast_print(n->as.arr_init.items[i], level + 1, sb);
+            }
+            break;
+        case N_ADDR:
+            sb_append(sb, "Addr\n");
+            ast_print(n->as.addr_expr.operand, level + 1, sb);
+            break;
+        case N_DEREF:
+            sb_append(sb, "Deref\n");
+            ast_print(n->as.deref_expr.operand, level + 1, sb);
+            break;
+        case N_NULL:
+            sb_append(sb, "Null\n");
             break;
     }
 }

@@ -1,3 +1,2 @@
 ﻿--- errors (1) ---
 Line 2: "}" missing.
-Read file 'D:\compiler project\tests\errors\e02_missing_brace.bnl', length: 28 bytes

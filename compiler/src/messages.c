@@ -25,3 +25,39 @@ const char *MSG_ERR_CALL_DEPTH = "Line %d: kaj (function) onak beshi bar call ho
 
 /* T-062: nao() tried to read but the supplied input string was exhausted */
 const char *MSG_ERR_INPUT_EXHAUSTED = "Line %d: input ses hoye geche.";
+
+const char *MSG_ERR_KEYWORD_AS_NAME = "Line %d: \"%s\" akta keyword, name hisebe kaj korbe na.";
+const char *MSG_ERR_NOT_LVALUE = "Line %d: eikhane man rakha jabe na.";
+const char *MSG_ERR_ASSIGN_IN_COND = "Line %d: shorto er bhitore \"=\" kaj kore na.";
+const char *MSG_ERR_PREFIX_INCDEC = "Line %d: \"%s\" ta variable er pore lekho: i%s.";
+const char *MSG_ERR_INC_TARGET = "Line %d: \"%s\" shudhu shongkha ba doshomik er upor kaj kore.";
+const char *MSG_ERR_COMPOUND_TYPE = "Line %d: \"%s\" \"lekha\" er upor kaj kore na.";
+const char *MSG_ERR_MOD_TYPE = "Line %d: \"%s\" operator shudhu shongkha type-er jonno projojjo.";
+
+const char *MSG_ERR_ARRAY_SIZE = "Line %d: \"sorbochho()\" e 1 theke 10000 er moddhe shongkha dao.";
+const char *MSG_ERR_ARRAY_STR = "Line %d: \"lekha\" er talika (array) v2 te nai.";
+const char *MSG_ERR_INDEX_NOT_ARRAY = "Line %d: \"%s\" talika (array) na, tai [] kaj korbe na.";
+const char *MSG_ERR_INDEX_TYPE = "Line %d: [] er bhitore shongkha lagbe.";
+const char *MSG_ERR_INIT_COUNT = "Line %d: \"%s\" e %d ta man dhore, tumi %d ta diyecho.";
+const char *MSG_ERR_INIT_TYPE = "Line %d: \"%s\" er talika te shudhu %s rakha jabe.";
+const char *MSG_ERR_ARRAY_ASSIGN = "Line %d: puro talika ek shathe copy kora jabe na.";
+const char *MSG_ERR_ARRAY_NAKED = "Line %d: \"%s\" er kon ghor ta chao? [] diye bolo.";
+const char *MSG_ERR_ARRAY_PARAM_SIZE = "Line %d: parameter er \"sorbochho()\" khali rakho.";
+const char *MSG_ERR_ARG_KIND = "Line %d: \"%s\" er %d number argument e talika lagbe.";
+const char *MSG_ERR_LENGTH_PARAM = "Line %d: parameter er talika r \"lomba()\" jana jay na, n pathao.";
+const char *MSG_ERR_LENGTH_NOT_ARRAY = "Line %d: \"lomba()\" shudhu talika (array) er upor kaj kore.";
+
+const char *MSG_ERR_ADDR_NOT_LVALUE = "Line %d: \"erthikana()\" shudhu variable er upor kaj kore.";
+const char *MSG_ERR_DEREF_NOT_PTR = "Line %d: \"%s\" pointer na, tai \"erman()\" kaj korbe na.";
+const char *MSG_ERR_PTR_TYPE_MISMATCH = "Line %d: \"%s\" e shudhu \"%s\" er thikana rakha jabe.";
+const char *MSG_ERR_PTR_ASSIGN_NUM = "Line %d: pointer e shongkha na, thikana rakha lage.";
+const char *MSG_ERR_PTR_ARITH = "Line %d: pointer er upor jog-biyog v2 te nai.";
+const char *MSG_ERR_PTR_COMPARE = "Line %d: pointer diye shudhu \"==\" ba \"!=\" kora jabe.";
+const char *MSG_ERR_PTR_STR = "Line %d: \"lekha pointer\" v2 te nai.";
+const char *MSG_ERR_DOT_TARGET = "Line %d: \".\" er pore \"erthikana()\" ba \"erman()\" lagbe.";
+const char *MSG_ERR_NULL_TO_NONPTR = "Line %d: \"faka\" shudhu pointer e rakha jabe.";
+
+/* T-113: runtime array bounds check (interpreter only) */
+const char *MSG_RT_INDEX_OUT = "Line %d: \"%s\" er index %d nai (sorbochho %d).";
+const char *MSG_RT_NULL_DEREF = "Line %d: pointer \"%s\" faka, man pawa jabe na.";
+const char *MSG_RT_DEAD_DEREF = "Line %d: pointer ta ekhon r kono variable dekhacche na.";

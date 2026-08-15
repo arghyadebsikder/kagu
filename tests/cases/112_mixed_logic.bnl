@@ -1,0 +1,12 @@
+shongkha a = 1;
+shongkha b = 2;
+shongkha c = 3;
+jodi ((a == 1 ebong b == 2) || (c == 0)) {
+    dekhao("mixed 1\n");
+}
+jodi ((a == 0 && b == 2) tasara (c == 3)) {
+    dekhao("mixed 2\n");
+}
+jodi (!(a == 0) ebong ulto (c == 0)) {
+    dekhao("mixed 3\n");
+}

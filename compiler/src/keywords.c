@@ -48,7 +48,33 @@ static const KeywordAlias ALIASES[] = {
     {"sotti", T_TRUE},
     
     {"mittha", T_FALSE},
-    {"mitthya", T_FALSE}
+    {"mitthya", T_FALSE},
+    
+    {"ebong", T_AND},
+    {"abong", T_AND},
+    
+    {"tasara", T_OR},
+    {"tachara", T_OR},
+    
+    {"ulto", T_BANG},
+    {"ulta", T_BANG},
+    
+    {"sorbochho", T_ARRSIZE},
+    {"sorbocho", T_ARRSIZE},
+    {"sorbochcho", T_ARRSIZE},
+    
+    {"pointer", T_POINTER},
+    {"pointar", T_POINTER},
+    
+    {"erthikana", T_ADDR},
+    {"thikana", T_ADDR},
+    
+    {"erman", T_DEREF},
+    {"man", T_DEREF},
+    
+    {"faka", T_NULL},
+    {"fanka", T_NULL},
+    {"lomba", T_LENGTH}
 };
 static const int NUM_ALIASES = sizeof(ALIASES) / sizeof(ALIASES[0]);
 
@@ -72,7 +98,16 @@ static const CanonicalKeyword CANONICAL[] = {
     {"ferot", T_RETURN, "return"},
     {"thamo", T_BREAK, "break"},
     {"sotti", T_TRUE, "1"},
-    {"mittha", T_FALSE, "0"}
+    {"mittha", T_FALSE, "0"},
+    {"ebong", T_AND, "&&"},
+    {"tasara", T_OR, "||"},
+    {"ulto", T_BANG, "!"},
+    {"sorbochho", T_ARRSIZE, ""},
+    {"pointer", T_POINTER, "*"},
+    {"erthikana", T_ADDR, "&"},
+    {"erman", T_DEREF, "*"},
+    {"faka", T_NULL, "NULL"},
+    {"lomba", T_LENGTH, ""}
 };
 static const int NUM_CANONICAL = sizeof(CANONICAL) / sizeof(CANONICAL[0]);
 

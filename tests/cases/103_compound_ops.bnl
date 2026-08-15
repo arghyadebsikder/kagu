@@ -1,0 +1,10 @@
+shongkha a = 7;
+a /= 2;
+dekhao(a, "\n");
+shongkha b = 0;
+b -= 7;
+b /= 2;
+dekhao(b, "\n");
+doshomik f = 1.5;
+f++;
+dekhao(f, "\n");

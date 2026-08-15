@@ -1,5 +1,0 @@
-kaj shongkha fact(shongkha n) {
-    jodi (n <= 1) { ferot 1; }
-    ferot n * fact(n - 1);
-}
-dekhao(fact(500));

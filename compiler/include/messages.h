@@ -27,4 +27,40 @@ extern const char *MSG_ERR_CALL_DEPTH;
 /* T-062: runtime nao() input exhausted */
 extern const char *MSG_ERR_INPUT_EXHAUSTED;
 
+extern const char *MSG_ERR_KEYWORD_AS_NAME;
+extern const char *MSG_ERR_NOT_LVALUE;
+extern const char *MSG_ERR_ASSIGN_IN_COND;
+extern const char *MSG_ERR_PREFIX_INCDEC;
+extern const char *MSG_ERR_INC_TARGET;
+extern const char *MSG_ERR_COMPOUND_TYPE;
+extern const char *MSG_ERR_MOD_TYPE;
+
+extern const char *MSG_ERR_ARRAY_SIZE;
+extern const char *MSG_ERR_ARRAY_STR;
+extern const char *MSG_ERR_INDEX_NOT_ARRAY;
+extern const char *MSG_ERR_INDEX_TYPE;
+extern const char *MSG_ERR_INIT_COUNT;
+extern const char *MSG_ERR_INIT_TYPE;
+extern const char *MSG_ERR_ARRAY_ASSIGN;
+extern const char *MSG_ERR_ARRAY_NAKED;
+extern const char *MSG_ERR_ARRAY_PARAM_SIZE;
+extern const char *MSG_ERR_ARG_KIND;
+extern const char *MSG_ERR_LENGTH_PARAM;
+extern const char *MSG_ERR_LENGTH_NOT_ARRAY;
+
+extern const char *MSG_ERR_ADDR_NOT_LVALUE;
+extern const char *MSG_ERR_DEREF_NOT_PTR;
+extern const char *MSG_ERR_PTR_TYPE_MISMATCH;
+extern const char *MSG_ERR_PTR_ASSIGN_NUM;
+extern const char *MSG_ERR_PTR_ARITH;
+extern const char *MSG_ERR_PTR_COMPARE;
+extern const char *MSG_ERR_PTR_STR;
+extern const char *MSG_ERR_DOT_TARGET;
+extern const char *MSG_ERR_NULL_TO_NONPTR;
+
+/* T-113: runtime array bounds check (interpreter only) */
+extern const char *MSG_RT_INDEX_OUT;
+extern const char *MSG_RT_NULL_DEREF;
+extern const char *MSG_RT_DEAD_DEREF;
+
 #endif /* BNLANG_MESSAGES_H */

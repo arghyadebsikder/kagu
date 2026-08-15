@@ -1,0 +1,8 @@
+shongkha t sorbochho(5);
+chalao (shongkha i = 0; i < 5; i++) {
+    t[i] = i * i;
+}
+chalao (shongkha i = 0; i < 5; i++) {
+    dekhao(t[i], " ");
+}
+dekhao("\n");

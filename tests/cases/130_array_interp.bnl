@@ -1,0 +1,6 @@
+shongkha t sorbochho(5) = {10, 20, 30, 40, 50};
+shongkha sum = 0;
+chalao (shongkha i = 0; i < 5; i++) {
+    sum += t[i];
+}
+dekhao("Jogfol: ", sum, "\n");

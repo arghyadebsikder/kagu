@@ -10,4 +10,3 @@ int main(void) {
     }
     return 0;
 }
-Read file 'D:\compiler project\tests\cases\008_if_else.bnl', length: 79 bytes

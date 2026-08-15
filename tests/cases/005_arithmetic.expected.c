@@ -1,5 +1,4 @@
-﻿Read file 'D:\compiler project\tests\cases\005_arithmetic.bnl', length: 48 bytes
-#include <stdio.h>
+﻿#include <stdio.h>
 #include <string.h>
 
 int main(void) {

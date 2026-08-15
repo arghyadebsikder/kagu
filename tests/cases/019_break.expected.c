@@ -1,8 +1,13 @@
-﻿--- errors (6) ---
-Line 1: "i" declare kora hoy nai.
-Line 1: "i" declare kora hoy nai.
-Line 1: "i" declare kora hoy nai.
-Line 1: "i" declare kora hoy nai.
-Line 2: "i" declare kora hoy nai.
-Line 5: "i" declare kora hoy nai.
-Read file 'D:\compiler project\tests\cases\019_break.bnl', length: 98 bytes
+﻿#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    int i;
+    for (i = 0; i < 10; i = i + 1) {
+        if (i == 5) {
+            break;
+        }
+        printf("%d", i);
+    }
+    return 0;
+}

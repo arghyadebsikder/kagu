@@ -1,0 +1,9 @@
+shongkha x = 100;
+shongkha pointer p = faka;
+jodi (p == faka) {
+    dekhao("p is faka\n");
+}
+p = x.erthikana();
+jodi (p != faka) {
+    dekhao("p is not faka: ", p.erman(), "\n");
+}

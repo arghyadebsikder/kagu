@@ -1,0 +1,5 @@
+shongkha t sorbochho(4) = {10, 20, 30, 40};
+chalao (shongkha i = 0; i < t.lomba(); i++) {
+    dekhao(t[i], " ");
+}
+dekhao("\n");

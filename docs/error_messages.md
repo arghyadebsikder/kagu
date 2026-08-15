@@ -137,6 +137,14 @@ lekha s = "hi";
 s += 1;
 ```
 
+### 23b. MSG_ERR_MOD_TYPE
+**Message:** `Line %d: "%s" operator shudhu shongkha type-er jonno projojjo.`
+**Condition:** A modulo `%` or compound modulo `%=` operator applied to a `doshomik`.
+```bangalish
+doshomik f = 1.5;
+f %= 2;
+```
+
 ---
 
 ## v2 — arrays
@@ -213,6 +221,14 @@ kaj shongkha jog(shongkha a sorbochho(5)) { ferot 0; }
 ### 33. MSG_ERR_ARG_KIND
 **Message:** `Line %d: "%s" er %d number argument e talika lagbe.`
 **Condition:** A scalar is passed where an array parameter is expected, or the reverse.
+
+### 33b. MSG_ERR_LENGTH_PARAM
+**Message:** `Line %d: parameter er talika r "lomba()" jana jay na, n pathao.`
+**Condition:** `lomba()` called on an array parameter whose size is not known.
+
+### 33c. MSG_ERR_LENGTH_NOT_ARRAY
+**Message:** `Line %d: "lomba()" shudhu talika (array) er upor kaj kore.`
+**Condition:** `lomba()` called on a scalar variable.
 
 ### 34. MSG_RT_INDEX_OUT (runtime, interpreter only)
 **Message:** `Line %d: "%s" er index %d nai (sorbochho %d).`

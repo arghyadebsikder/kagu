@@ -1,0 +1,2 @@
+--- errors (1) ---
+Line 6: pointer ta ekhon r kono variable dekhacche na.

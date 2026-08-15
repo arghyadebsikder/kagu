@@ -1,7 +1,14 @@
-﻿--- errors (5) ---
-Line 1: "i" declare kora hoy nai.
-Line 1: "i" declare kora hoy nai.
-Line 1: "i" declare kora hoy nai.
-Line 1: "i" declare kora hoy nai.
-Line 4: "i" declare kora hoy nai.
-Read file 'D:\compiler project\tests\cases\012_nested_loops.bnl', length: 133 bytes
+﻿#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    int i;
+    for (i = 0; i < 2; i = i + 1) {
+        int j = 0;
+        while (j < 2) {
+            printf("%d%d", i, j);
+            j = j + 1;
+        }
+    }
+    return 0;
+}

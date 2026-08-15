@@ -1,6 +1,0 @@
-kaj shongkha outer() {
-    kaj shongkha inner() {
-        ferot 1;
-    }
-    ferot 2;
-}

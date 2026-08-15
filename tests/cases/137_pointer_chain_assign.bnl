@@ -1,0 +1,7 @@
+shongkha a = 10;
+shongkha b = 20;
+shongkha pointer p = a.erthikana();
+p.erman() = 11;
+p = b.erthikana();
+p.erman() = 22;
+dekhao(a, " ", b, "\n");

@@ -61,13 +61,34 @@ static void error_at(Parser *p, Token token, const char *message) {
     err_addf(p->errors, E_SYNTAX, token.line, token.col, "Line %d: %s", token.line, message);
 }
 
+static bool is_keyword(TokenType t) {
+    return (t >= T_TYPE_INT && t <= T_TYPE_STR) ||
+           (t >= T_PRINT && t <= T_FALSE) ||
+           (t >= T_ARRSIZE && t <= T_LENGTH);
+}
+
+static bool match_ident_or_keyword_error(Parser *p, const char *missing_msg) {
+    if (match(p, T_IDENT)) {
+        return true;
+    }
+    if (is_keyword(peek(p).type)) {
+        Token kw = peek(p);
+        char no_prefix_msg[128];
+        snprintf(no_prefix_msg, sizeof(no_prefix_msg), "\"%s\" akta keyword, name hisebe kaj korbe na.", kw.lexeme);
+        error_at(p, kw, no_prefix_msg);
+        advance(p);
+        return false;
+    }
+    error_at(p, peek(p), missing_msg);
+    return false;
+}
+
 // Forward declarations for recursive descent
 static Node *parse_declaration(Parser *p);
 static Node *parse_var_decl(Parser *p, DataType type);
 static Node *parse_func_decl(Parser *p);
 static Node *parse_statement(Parser *p);
 static Node *parse_block(Parser *p);
-static Node *parse_exprStmt(Parser *p);
 static Node *parse_printStmt(Parser *p);
 static Node *parse_inputStmt(Parser *p);
 static Node *parse_ifStmt(Parser *p);
@@ -76,8 +97,9 @@ static Node *parse_forStmt(Parser *p);
 static Node *parse_returnStmt(Parser *p);
 static Node *parse_breakStmt(Parser *p);
 static void consume_semicolon(Parser *p);
+static Node *parse_assign_stmt(Parser *p, Node *lvalue, Token op);
+static Node *parse_incdec_stmt(Parser *p, Node *lvalue, Token op);
 
-static Node *parse_assignment(Parser *p);
 static Node *parse_logic_or(Parser *p);
 static Node *parse_logic_and(Parser *p);
 static Node *parse_equality(Parser *p);
@@ -85,9 +107,11 @@ static Node *parse_comparison(Parser *p);
 static Node *parse_term(Parser *p);
 static Node *parse_factor(Parser *p);
 static Node *parse_unary(Parser *p);
+static Node *parse_postfix(Parser *p);
 static Node *parse_call(Parser *p);
 static Node *parse_primary(Parser *p);
 static Node *parse_arguments(Parser *p, Node *callee);
+static Node *parse_lvalue(Parser *p);
 
 Node *parse_program(Parser *p) {
     int line = is_at_end(p) ? 1 : peek(p).line;
@@ -113,6 +137,7 @@ Node *parse_program(Parser *p) {
 }
 
 static void consume_semicolon(Parser *p) {
+
     if (!match(p, T_SEMICOLON)) {
         Token err_tok = previous(p);
         if (!p->panic) {
@@ -157,6 +182,14 @@ static void synchronize_nested_function(Parser *p) {
     p->panic = false;
 }
 
+static Node *parse_incdec_stmt(Parser *p, Node *lvalue, Token op) {
+    Node *node = node_new(N_INCDEC, op.line);
+    node->as.incdec.target = lvalue;
+    node->as.incdec.is_inc = (op.type == T_INC);
+    consume_semicolon(p);
+    return node;
+}
+
 static Node *parse_func_decl(Parser *p) {
     Token keyword = previous(p);
     
@@ -176,10 +209,9 @@ static Node *parse_func_decl(Parser *p) {
         node->as.func_decl.ret_type = TYPE_NONE;
     }
     
-    if (match(p, T_IDENT)) {
+    if (match_ident_or_keyword_error(p, "Function name missing.")) {
         node->as.func_decl.name = duplicate_string(previous(p).lexeme);
     } else {
-        error_at(p, peek(p), "Function name missing.");
         node->as.func_decl.name = NULL;
     }
     
@@ -205,14 +237,31 @@ static Node *parse_func_decl(Parser *p) {
                 error_at(p, peek(p), "Parameter type missing.");
             }
             
-            if (match(p, T_IDENT)) {
+            int is_pointer = 0;
+            if (match(p, T_POINTER)) {
+                is_pointer = 1;
+            }
+            
+            if (match_ident_or_keyword_error(p, "Parameter name missing.")) {
                 Node *param = node_new(N_VAR_DECL, previous(p).line);
                 param->as.var_decl.t = param_type;
                 param->as.var_decl.name = duplicate_string(previous(p).lexeme);
                 param->as.var_decl.init = NULL;
+                param->as.var_decl.array_size = 0;
+                param->as.var_decl.is_pointer = is_pointer;
+                
+                if (match(p, T_ARRSIZE)) {
+                    if (!match(p, T_LPAREN)) error_at(p, previous(p), "\"(\" missing.");
+                    if (match(p, T_NUMBER)) {
+                        /* MSG_ERR_ARRAY_PARAM_SIZE has "Line %d:" prefix; strip it here
+                         * since error_at() already adds "Line %d:" automatically. */
+                        error_at(p, previous(p), "parameter er \"sorbochho()\" khali rakho.");
+                    }
+                    if (!match(p, T_RPAREN)) error_at(p, previous(p), "\")\" missing.");
+                    param->as.var_decl.array_size = -1;
+                }
+                
                 params[count++] = param;
-            } else {
-                error_at(p, peek(p), "Parameter name missing.");
             }
         } while (match(p, T_COMMA));
     }
@@ -241,15 +290,58 @@ static Node *parse_var_decl(Parser *p, DataType type) {
     Node *node = node_new(N_VAR_DECL, keyword.line);
     node->as.var_decl.t = type;
     
-    if (match(p, T_IDENT)) {
+    int is_pointer = 0;
+    if (match(p, T_POINTER)) {
+        is_pointer = 1;
+    }
+    
+    if (match_ident_or_keyword_error(p, "Variable name missing.")) {
         node->as.var_decl.name = duplicate_string(previous(p).lexeme);
     } else {
-        error_at(p, peek(p), "Variable name missing.");
         node->as.var_decl.name = NULL;
+    }
+    node->as.var_decl.is_pointer = is_pointer;
+    
+    if (match(p, T_ARRSIZE)) {
+        if (!match(p, T_LPAREN)) error_at(p, previous(p), "\"(\" missing.");
+        if (match(p, T_NUMBER)) {
+            int size = (int)previous(p).literal.num;
+            node->as.var_decl.array_size = (size == 0) ? -2 : size;
+        } else {
+            error_at(p, peek(p), "\"sorbochho()\" e 1 theke 10000 er moddhe shongkha dao.");
+        }
+        if (!match(p, T_RPAREN)) error_at(p, previous(p), "\")\" missing.");
+    } else {
+        node->as.var_decl.array_size = 0;
     }
     
     if (match(p, T_ASSIGN)) {
-        node->as.var_decl.init = parse_expression(p);
+        if (match(p, T_LBRACE)) {
+            Node *init_node = node_new(N_ARR_INIT, previous(p).line);
+            int count = 0;
+            int cap = 4;
+            Node **items = malloc(sizeof(Node *) * cap);
+            
+            if (!check(p, T_RBRACE)) {
+                do {
+                    if (count >= cap) {
+                        cap *= 2;
+                        items = realloc(items, sizeof(Node *) * cap);
+                    }
+                    items[count++] = parse_expression(p);
+                } while (match(p, T_COMMA));
+            }
+            
+            if (!match(p, T_RBRACE)) {
+                error_at(p, previous(p), "\"}\" missing.");
+            }
+            
+            init_node->as.arr_init.items = items;
+            init_node->as.arr_init.count = count;
+            node->as.var_decl.init = init_node;
+        } else {
+            node->as.var_decl.init = parse_expression(p);
+        }
     } else {
         node->as.var_decl.init = NULL;
     }
@@ -302,7 +394,27 @@ static Node *parse_statement(Parser *p) {
     if (match(p, T_BREAK)) return parse_breakStmt(p);
     if (match(p, T_LBRACE)) return parse_block(p);
     
-    return parse_exprStmt(p);
+    if (match(p, T_INC) || match(p, T_DEC)) {
+        Token op = previous(p);
+        char msg[128];
+        snprintf(msg, sizeof(msg), "\"%s\" ta variable er pore lekho: i%s.", op.type == T_INC ? "++" : "--", op.type == T_INC ? "++" : "--");
+        error_at(p, op, msg);
+        if (match(p, T_IDENT)) consume_semicolon(p);
+        return NULL;
+    }
+
+    Node *expr = parse_expression(p);
+    if (match(p, T_ASSIGN) || match(p, T_PLUS_EQ) || match(p, T_MINUS_EQ) ||
+        match(p, T_STAR_EQ) || match(p, T_SLASH_EQ) || match(p, T_MOD_EQ)) {
+        return parse_assign_stmt(p, expr, previous(p));
+    } else if (match(p, T_INC) || match(p, T_DEC)) {
+        return parse_incdec_stmt(p, expr, previous(p));
+    } else {
+        consume_semicolon(p);
+        Node *node = node_new(N_EXPR_STMT, expr ? expr->line : peek(p).line);
+        node->as.expr_stmt.expr = expr;
+        return node;
+    }
 }
 
 static Node *parse_block(Parser *p) {
@@ -351,14 +463,6 @@ static Node *parse_block(Parser *p) {
     return node;
 }
 
-static Node *parse_exprStmt(Parser *p) {
-    Node *expr = parse_expression(p);
-    Node *node = node_new(N_EXPR_STMT, expr ? expr->line : peek(p).line);
-    node->as.expr_stmt.expr = expr;
-    consume_semicolon(p);
-    return node;
-}
-
 static Node *parse_printStmt(Parser *p) {
     Token keyword = previous(p);
     Node *node = node_new(N_PRINT, keyword.line);
@@ -400,10 +504,10 @@ static Node *parse_inputStmt(Parser *p) {
         error_at(p, previous(p), "\"(\" missing.");
     }
     
-    if (match(p, T_IDENT)) {
-        node->as.input_stmt.name = duplicate_string(previous(p).lexeme);
+    if (check(p, T_RPAREN)) {
+        error_at(p, peek(p), "ekhane expression deya hoy nai.");
     } else {
-        error_at(p, peek(p), "Variable name missing.");
+        node->as.input_stmt.target = parse_lvalue(p);
     }
     
     if (!match(p, T_RPAREN)) {
@@ -466,16 +570,65 @@ static Node *parse_forStmt(Parser *p) {
     
     if (!match(p, T_LPAREN)) error_at(p, previous(p), "\"(\" missing.");
     
-    Node *first = parse_expression(p);
+    Node *first = NULL;
+    if (match(p, T_TYPE_INT)) {
+        first = parse_var_decl(p, TYPE_INT);
+    } else if (match(p, T_TYPE_FLOAT)) {
+        first = parse_var_decl(p, TYPE_FLOAT);
+    } else if (match(p, T_TYPE_STR)) {
+        first = parse_var_decl(p, TYPE_STR);
+    } else if (!check(p, T_SEMICOLON)) {
+        Node *expr = parse_expression(p);
+        if (match(p, T_ASSIGN) || match(p, T_PLUS_EQ) || match(p, T_MINUS_EQ) ||
+            match(p, T_STAR_EQ) || match(p, T_SLASH_EQ) || match(p, T_MOD_EQ)) {
+            Token op = previous(p);
+            Node *value = parse_expression(p);
+            first = node_new(N_ASSIGN, op.line);
+            first->as.assign.target = expr;
+            first->as.assign.op = op.type;
+            first->as.assign.value = value;
+        } else if (match(p, T_INC) || match(p, T_DEC)) {
+            Token op = previous(p);
+            first = node_new(N_INCDEC, op.line);
+            first->as.incdec.target = expr;
+            first->as.incdec.is_inc = (op.type == T_INC);
+        } else {
+            first = node_new(N_EXPR_STMT, expr ? expr->line : keyword.line);
+            first->as.expr_stmt.expr = expr;
+        }
+    }
     
-    if (match(p, T_SEMICOLON)) {
-        Node *second = parse_expression(p);
+    if (match(p, T_SEMICOLON) || (first && first->type == N_VAR_DECL)) {
+        Node *second = NULL;
+        if (!check(p, T_SEMICOLON)) {
+            second = parse_expression(p);
+        }
         
         if (match(p, T_SEMICOLON)) {
-            node->as.for_stmt.init = node_new(N_EXPR_STMT, first ? first->line : keyword.line);
-            node->as.for_stmt.init->as.expr_stmt.expr = first;
+            node->as.for_stmt.init = first;
             node->as.for_stmt.cond = second;
-            node->as.for_stmt.step = parse_expression(p);
+            
+            Node *step = NULL;
+            if (!check(p, T_RPAREN)) {
+                Node *expr = parse_expression(p);
+                if (match(p, T_ASSIGN) || match(p, T_PLUS_EQ) || match(p, T_MINUS_EQ) ||
+                    match(p, T_STAR_EQ) || match(p, T_SLASH_EQ) || match(p, T_MOD_EQ)) {
+                    Token op = previous(p);
+                    Node *value = parse_expression(p);
+                    step = node_new(N_ASSIGN, op.line);
+                    step->as.assign.target = expr;
+                    step->as.assign.op = op.type;
+                    step->as.assign.value = value;
+                } else if (match(p, T_INC) || match(p, T_DEC)) {
+                    Token op = previous(p);
+                    step = node_new(N_INCDEC, op.line);
+                    step->as.incdec.target = expr;
+                    step->as.incdec.is_inc = (op.type == T_INC);
+                } else {
+                    error_at(p, peek(p), "for loop er step e shudhu assign ba ++/-- kora jabe.");
+                }
+            }
+            node->as.for_stmt.step = step;
         } else {
             node->as.for_stmt.init = NULL;
             node->as.for_stmt.cond = first;
@@ -516,27 +669,7 @@ static Node *parse_breakStmt(Parser *p) {
 }
 
 Node *parse_expression(Parser *p) {
-    return parse_assignment(p);
-}
-
-static Node *parse_assignment(Parser *p) {
-    Node *expr = parse_logic_or(p);
-
-    if (match(p, T_ASSIGN)) {
-        Token equals = previous(p);
-        Node *value = parse_assignment(p);
-
-        if (expr && expr->type == N_VARIABLE) {
-            Node *assign_node = node_new(N_ASSIGN, equals.line);
-            assign_node->as.assign.name = duplicate_string(expr->as.variable.name);
-            assign_node->as.assign.value = value;
-            return assign_node;
-        }
-
-        error_at(p, equals, "ekhane assign kora jabe na.");
-    }
-
-    return expr;
+    return parse_logic_or(p);
 }
 
 static Node *parse_logic_or(Parser *p) {
@@ -645,7 +778,57 @@ static Node *parse_unary(Parser *p) {
         return unary;
     }
 
-    return parse_call(p);
+    return parse_postfix(p);
+}
+
+static Node *parse_postfix(Parser *p) {
+    Node *expr = parse_call(p);
+    int links = 0;
+    
+    while (check(p, T_LBRACKET) || check(p, T_DOT)) {
+        if (match(p, T_LBRACKET)) {
+            links++;
+            if (links == 9) {
+                error_at(p, previous(p), "array ba pointer er depth onek beshi.");
+            }
+            Node *index = parse_expression(p);
+            if (!match(p, T_RBRACKET)) {
+                error_at(p, previous(p), "\"]\" missing.");
+            }
+            Node *node = node_new(N_INDEX, previous(p).line);
+            node->as.index_expr.target = expr;
+            node->as.index_expr.index = index;
+            expr = node;
+        } else if (match(p, T_DOT)) {
+            if (check(p, T_ADDR) || check(p, T_DEREF) || check(p, T_LENGTH)) {
+                Token kw = peek(p);
+                advance(p);
+                if (match(p, T_LPAREN)) {
+                    if (!match(p, T_RPAREN)) error_at(p, previous(p), "\")\" missing.");
+                    if (kw.type == T_ADDR) {
+                        Node *node = node_new(N_ADDR, kw.line);
+                        node->as.addr_expr.operand = expr;
+                        expr = node;
+                    } else if (kw.type == T_DEREF) {
+                        Node *node = node_new(N_DEREF, kw.line);
+                        node->as.deref_expr.operand = expr;
+                        expr = node;
+                    } else {
+                        Node *node = node_new(N_LENGTH, kw.line);
+                        node->as.length_expr.target = expr;
+                        expr = node;
+                    }
+                } else {
+                    error_at(p, previous(p), "\".\" er pore \"erthikana()\" ba \"erman()\" lagbe.");
+                }
+            } else {
+                error_at(p, previous(p), "\".\" er pore \"erthikana()\" ba \"erman()\" lagbe.");
+                advance(p);
+            }
+        }
+    }
+    
+    return expr;
 }
 
 static Node *parse_call(Parser *p) {
@@ -693,6 +876,10 @@ static Node *parse_arguments(Parser *p, Node *callee) {
 }
 
 static Node *parse_primary(Parser *p) {
+    if (match(p, T_NULL)) {
+        Node *n = node_new(N_NULL, previous(p).line);
+        return n;
+    }
     if (match(p, T_FALSE)) {
         Node *n = node_new(N_LITERAL_NUM, previous(p).line);
         n->as.num.value = 0.0;
@@ -728,4 +915,64 @@ static Node *parse_primary(Parser *p) {
 
     error_at(p, peek(p), "ekhane expression deya hoy nai.");
     return NULL;
+}
+
+static Node *parse_lvalue(Parser *p) {
+    if (!match_ident_or_keyword_error(p, "Variable er nam missing.")) {
+        return NULL;
+    }
+    
+    Node *expr = node_new(N_VARIABLE, previous(p).line);
+    expr->as.variable.name = duplicate_string(previous(p).lexeme);
+    
+    while (check(p, T_LBRACKET) || check(p, T_DOT)) {
+        if (match(p, T_LBRACKET)) {
+            Node *index = parse_expression(p);
+            if (!match(p, T_RBRACKET)) {
+                error_at(p, previous(p), "\"]\" missing.");
+            }
+            Node *node = node_new(N_INDEX, previous(p).line);
+            node->as.index_expr.target = expr;
+            node->as.index_expr.index = index;
+            expr = node;
+        } else if (match(p, T_DOT)) {
+            if (check(p, T_DEREF) || check(p, T_ADDR) || check(p, T_LENGTH)) {
+                Token kw = peek(p);
+                advance(p);
+                if (match(p, T_LPAREN)) {
+                    if (!match(p, T_RPAREN)) error_at(p, previous(p), "\")\" missing.");
+                    if (kw.type == T_DEREF) {
+                        Node *node = node_new(N_DEREF, kw.line);
+                        node->as.deref_expr.operand = expr;
+                        expr = node;
+                    } else if (kw.type == T_ADDR) {
+                        Node *node = node_new(N_ADDR, kw.line);
+                        node->as.addr_expr.operand = expr;
+                        expr = node;
+                    } else {
+                        Node *node = node_new(N_LENGTH, kw.line);
+                        node->as.length_expr.target = expr;
+                        expr = node;
+                    }
+                } else {
+                    error_at(p, previous(p), "\".\" er pore \"erthikana()\" ba \"erman()\" lagbe.");
+                }
+            } else {
+                error_at(p, previous(p), "\".\" er pore \"erthikana()\" ba \"erman()\" lagbe.");
+                advance(p);
+            }
+        }
+    }
+    
+    return expr;
+}
+
+static Node *parse_assign_stmt(Parser *p, Node *lvalue, Token op) {
+    Node *value = parse_expression(p);
+    Node *node = node_new(N_ASSIGN, op.line);
+    node->as.assign.target = lvalue;
+    node->as.assign.op = op.type;
+    node->as.assign.value = value;
+    consume_semicolon(p);
+    return node;
 }

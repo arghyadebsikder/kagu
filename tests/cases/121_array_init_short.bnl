@@ -1,0 +1,6 @@
+// implicit sizes or just fewer initializers
+shongkha t sorbochho(5) = {1, 2};
+chalao (shongkha i = 0; i < 2; i++) {
+    dekhao(t[i], " ");
+}
+dekhao("\n");

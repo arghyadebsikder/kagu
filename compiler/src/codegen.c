@@ -2,6 +2,8 @@
 #include <stdio.h>
 #include <string.h>
 
+static int needs_stdlib = 0;
+
 static int get_precedence(TokenType op) {
     switch (op) {
         case T_ASSIGN: return 1;
@@ -24,6 +26,11 @@ static const char *op_to_str(TokenType op) {
         case T_SLASH: return "/";
         case T_MOD: return "%";
         case T_ASSIGN: return "=";
+        case T_PLUS_EQ: return "+=";
+        case T_MINUS_EQ: return "-=";
+        case T_STAR_EQ: return "*=";
+        case T_SLASH_EQ: return "/=";
+        case T_MOD_EQ: return "%=";
         case T_EQ: return "==";
         case T_NEQ: return "!=";
         case T_LT: return "<";
@@ -52,17 +59,7 @@ static void codegen_expr_inner(StrBuf *out, Node *expr, int parent_prec, int is_
         case N_VARIABLE:
             sb_append(out, expr->as.variable.name);
             break;
-        case N_ASSIGN: {
-            int prec = get_precedence(T_ASSIGN);
-            int need_parens = (prec < parent_prec);
-            if (need_parens) sb_append_char(out, '(');
-            sb_append(out, expr->as.assign.name);
-            sb_append(out, " = ");
-            /* Assignment is right-associative */
-            codegen_expr_inner(out, expr->as.assign.value, prec, 1);
-            if (need_parens) sb_append_char(out, ')');
-            break;
-        }
+
         case N_CALL: {
             sb_append(out, expr->as.call.name);
             sb_append_char(out, '(');
@@ -98,6 +95,28 @@ static void codegen_expr_inner(StrBuf *out, Node *expr, int parent_prec, int is_
             if (need_parens) sb_append_char(out, ')');
             break;
         }
+        case N_INDEX:
+            codegen_expr_inner(out, expr->as.index_expr.target, 8, 0);
+            sb_append_char(out, '[');
+            codegen_expr_inner(out, expr->as.index_expr.index, 0, 0);
+            sb_append_char(out, ']');
+            break;
+        case N_ADDR:
+            sb_append_char(out, '&');
+            codegen_expr_inner(out, expr->as.addr_expr.operand, 8, 0);
+            break;
+        case N_DEREF: {
+            int need_parens = (parent_prec > 0 && parent_prec <= 7);
+            if (need_parens) sb_append_char(out, '(');
+            sb_append_char(out, '*');
+            codegen_expr_inner(out, expr->as.deref_expr.operand, 8, 0);
+            if (need_parens) sb_append_char(out, ')');
+            break;
+        }
+        case N_NULL:
+            sb_append(out, "NULL");
+            needs_stdlib = 1;
+            break;
         default:
             break;
     }
@@ -160,6 +179,20 @@ void codegen_statement(StrBuf *out, Node *stmt, int depth) {
             sb_append(out, ";\n");
             break;
             
+        case N_ASSIGN:
+            sb_indent(out, depth);
+            codegen_expression(out, stmt->as.assign.target);
+            sb_appendf(out, " %s ", op_to_str(stmt->as.assign.op));
+            codegen_expression(out, stmt->as.assign.value);
+            sb_append(out, ";\n");
+            break;
+            
+        case N_INCDEC:
+            sb_indent(out, depth);
+            codegen_expression(out, stmt->as.incdec.target);
+            sb_append(out, stmt->as.incdec.is_inc ? "++;\n" : "--;\n");
+            break;
+            
         case N_IF:
             codegen_if(out, stmt, depth, 0);
             break;
@@ -181,13 +214,71 @@ void codegen_statement(StrBuf *out, Node *stmt, int depth) {
         case N_FOR:
             sb_indent(out, depth);
             sb_append(out, "for (");
-            if (stmt->as.for_stmt.init && stmt->as.for_stmt.init->type == N_EXPR_STMT) {
-                codegen_expression(out, stmt->as.for_stmt.init->as.expr_stmt.expr);
+            if (stmt->as.for_stmt.init) {
+                if (stmt->as.for_stmt.init->type == N_VAR_DECL) {
+                    if (stmt->as.for_stmt.init->as.var_decl.t == TYPE_INT) sb_append(out, "int ");
+                    else if (stmt->as.for_stmt.init->as.var_decl.t == TYPE_FLOAT) sb_append(out, "float ");
+                    else if (stmt->as.for_stmt.init->as.var_decl.t == TYPE_STR) sb_append(out, "char ");
+                    
+                    if (stmt->as.for_stmt.init->as.var_decl.array_size > 0) {
+                        if (stmt->as.for_stmt.init->as.var_decl.t == TYPE_STR) {
+                            sb_appendf(out, "%s[%d][100]", stmt->as.for_stmt.init->as.var_decl.name, stmt->as.for_stmt.init->as.var_decl.array_size);
+                        } else {
+                            sb_appendf(out, "%s[%d]", stmt->as.for_stmt.init->as.var_decl.name, stmt->as.for_stmt.init->as.var_decl.array_size);
+                        }
+                    } else if (stmt->as.for_stmt.init->as.var_decl.array_size == -1) {
+                        if (stmt->as.for_stmt.init->as.var_decl.t == TYPE_STR) {
+                            sb_appendf(out, "%s[][100]", stmt->as.for_stmt.init->as.var_decl.name);
+                        } else {
+                            sb_appendf(out, "%s[]", stmt->as.for_stmt.init->as.var_decl.name);
+                        }
+                    } else {
+                        if (stmt->as.for_stmt.init->as.var_decl.is_pointer) sb_append_char(out, '*');
+                        if (stmt->as.for_stmt.init->as.var_decl.t == TYPE_STR) {
+                            sb_appendf(out, "%s[100]", stmt->as.for_stmt.init->as.var_decl.name);
+                        } else {
+                            sb_append(out, stmt->as.for_stmt.init->as.var_decl.name);
+                        }
+                    }
+                    
+                    if (stmt->as.for_stmt.init->as.var_decl.init) {
+                        sb_append(out, " = ");
+                        if (stmt->as.for_stmt.init->as.var_decl.init->type == N_ARR_INIT) {
+                            sb_append(out, "{");
+                            for (int i = 0; i < stmt->as.for_stmt.init->as.var_decl.init->as.arr_init.count; i++) {
+                                if (i > 0) sb_append(out, ", ");
+                                codegen_expression(out, stmt->as.for_stmt.init->as.var_decl.init->as.arr_init.items[i]);
+                            }
+                            sb_append(out, "}");
+                        } else {
+                            codegen_expression(out, stmt->as.for_stmt.init->as.var_decl.init);
+                        }
+                    }
+                } else if (stmt->as.for_stmt.init->type == N_ASSIGN) {
+                    codegen_expression(out, stmt->as.for_stmt.init->as.assign.target);
+                    sb_appendf(out, " %s ", op_to_str(stmt->as.for_stmt.init->as.assign.op));
+                    codegen_expression(out, stmt->as.for_stmt.init->as.assign.value);
+                } else if (stmt->as.for_stmt.init->type == N_EXPR_STMT) {
+                    codegen_expression(out, stmt->as.for_stmt.init->as.expr_stmt.expr);
+                }
             }
             sb_append(out, "; ");
             if (stmt->as.for_stmt.cond) codegen_expression(out, stmt->as.for_stmt.cond);
             sb_append(out, "; ");
-            if (stmt->as.for_stmt.step) codegen_expression(out, stmt->as.for_stmt.step);
+            if (stmt->as.for_stmt.step) {
+                if (stmt->as.for_stmt.step->type == N_ASSIGN) {
+                    codegen_expression(out, stmt->as.for_stmt.step->as.assign.target);
+                    sb_appendf(out, " %s ", op_to_str(stmt->as.for_stmt.step->as.assign.op));
+                    codegen_expression(out, stmt->as.for_stmt.step->as.assign.value);
+                } else if (stmt->as.for_stmt.step->type == N_INCDEC) {
+                    codegen_expression(out, stmt->as.for_stmt.step->as.incdec.target);
+                    sb_append(out, stmt->as.for_stmt.step->as.incdec.is_inc ? "++" : "--");
+                } else if (stmt->as.for_stmt.step->type == N_EXPR_STMT) {
+                    codegen_expression(out, stmt->as.for_stmt.step->as.expr_stmt.expr);
+                } else {
+                    codegen_expression(out, stmt->as.for_stmt.step);
+                }
+            }
             sb_append(out, ") {\n");
             if (stmt->as.for_stmt.body && stmt->as.for_stmt.body->type == N_BLOCK) {
                 for (int i = 0; i < stmt->as.for_stmt.body->as.block.count; i++) {
@@ -204,15 +295,39 @@ void codegen_statement(StrBuf *out, Node *stmt, int depth) {
             else if (stmt->as.var_decl.t == TYPE_FLOAT) sb_append(out, "float ");
             else if (stmt->as.var_decl.t == TYPE_STR) sb_append(out, "char ");
             
-            if (stmt->as.var_decl.t == TYPE_STR) {
-                sb_appendf(out, "%s[100]", stmt->as.var_decl.name);
+            if (stmt->as.var_decl.array_size > 0) {
+                if (stmt->as.var_decl.t == TYPE_STR) {
+                    sb_appendf(out, "%s[%d][100]", stmt->as.var_decl.name, stmt->as.var_decl.array_size);
+                } else {
+                    sb_appendf(out, "%s[%d]", stmt->as.var_decl.name, stmt->as.var_decl.array_size);
+                }
+            } else if (stmt->as.var_decl.array_size == -1) {
+                if (stmt->as.var_decl.t == TYPE_STR) {
+                    sb_appendf(out, "%s[][100]", stmt->as.var_decl.name);
+                } else {
+                    sb_appendf(out, "%s[]", stmt->as.var_decl.name);
+                }
             } else {
-                sb_append(out, stmt->as.var_decl.name);
+                if (stmt->as.var_decl.is_pointer) sb_append_char(out, '*');
+                if (stmt->as.var_decl.t == TYPE_STR) {
+                    sb_appendf(out, "%s[100]", stmt->as.var_decl.name);
+                } else {
+                    sb_append(out, stmt->as.var_decl.name);
+                }
             }
             
             if (stmt->as.var_decl.init) {
                 sb_append(out, " = ");
-                codegen_expression(out, stmt->as.var_decl.init);
+                if (stmt->as.var_decl.init->type == N_ARR_INIT) {
+                    sb_append(out, "{");
+                    for (int i = 0; i < stmt->as.var_decl.init->as.arr_init.count; i++) {
+                        if (i > 0) sb_append(out, ", ");
+                        codegen_expression(out, stmt->as.var_decl.init->as.arr_init.items[i]);
+                    }
+                    sb_append(out, "}");
+                } else {
+                    codegen_expression(out, stmt->as.var_decl.init);
+                }
             }
             sb_append(out, ";\n");
             break;
@@ -283,12 +398,30 @@ void codegen_statement(StrBuf *out, Node *stmt, int depth) {
             sb_indent(out, depth);
             DataType t = stmt->inferred;
             
-            if (t == TYPE_STR) {
-                sb_appendf(out, "scanf(\"%%s\", %s);\n", stmt->as.input_stmt.name);
-            } else if (t == TYPE_FLOAT) {
-                sb_appendf(out, "scanf(\"%%f\", &%s);\n", stmt->as.input_stmt.name);
+            if (stmt->as.input_stmt.target->type == N_DEREF) {
+                if (t == TYPE_STR) {
+                    sb_append(out, "scanf(\"%s\", ");
+                } else if (t == TYPE_FLOAT) {
+                    sb_append(out, "scanf(\"%f\", ");
+                } else {
+                    sb_append(out, "scanf(\"%d\", ");
+                }
+                codegen_expression(out, stmt->as.input_stmt.target->as.deref_expr.operand);
+                sb_append(out, ");\n");
             } else {
-                sb_appendf(out, "scanf(\"%%d\", &%s);\n", stmt->as.input_stmt.name);
+                if (t == TYPE_STR) {
+                    sb_append(out, "scanf(\"%s\", ");
+                    codegen_expression(out, stmt->as.input_stmt.target);
+                    sb_append(out, ");\n");
+                } else if (t == TYPE_FLOAT) {
+                    sb_append(out, "scanf(\"%f\", &");
+                    codegen_expression(out, stmt->as.input_stmt.target);
+                    sb_append(out, ");\n");
+                } else {
+                    sb_append(out, "scanf(\"%d\", &");
+                    codegen_expression(out, stmt->as.input_stmt.target);
+                    sb_append(out, ");\n");
+                }
             }
             break;
         }
@@ -313,8 +446,20 @@ static void codegen_function(StrBuf *out, Node *func) {
         if (param->type == N_VAR_DECL) {
             if (param->as.var_decl.t == TYPE_INT) sb_append(out, "int ");
             else if (param->as.var_decl.t == TYPE_FLOAT) sb_append(out, "float ");
-            else if (param->as.var_decl.t == TYPE_STR) sb_append(out, "char *");
-            sb_append(out, param->as.var_decl.name);
+            else if (param->as.var_decl.t == TYPE_STR) sb_append(out, "char ");
+            
+            if (param->as.var_decl.array_size == -1) {
+                if (param->as.var_decl.t == TYPE_STR) {
+                    sb_appendf(out, "%s[][100]", param->as.var_decl.name);
+                } else {
+                    sb_appendf(out, "%s[]", param->as.var_decl.name);
+                }
+            } else {
+                if (param->as.var_decl.is_pointer || param->as.var_decl.t == TYPE_STR) {
+                    sb_append_char(out, '*');
+                }
+                sb_append(out, param->as.var_decl.name);
+            }
         }
     }
     sb_append(out, ") ");
@@ -326,23 +471,34 @@ static void codegen_function(StrBuf *out, Node *func) {
 void codegen_program(StrBuf *out, Node *program) {
     if (!program || program->type != N_PROGRAM) return;
 
-    sb_append(out, "#include <stdio.h>\n");
-    sb_append(out, "#include <string.h>\n\n");
+    needs_stdlib = 0;
+    StrBuf inner_out;
+    sb_init(&inner_out);
 
     for (int i = 0; i < program->as.program.count; i++) {
         Node *stmt = program->as.program.items[i];
         if (stmt->type == N_FUNC_DECL) {
-            codegen_function(out, stmt);
+            codegen_function(&inner_out, stmt);
         }
     }
 
-    sb_append(out, "int main(void) {\n");
+    sb_append(&inner_out, "int main(void) {\n");
     for (int i = 0; i < program->as.program.count; i++) {
         Node *stmt = program->as.program.items[i];
         if (stmt->type != N_FUNC_DECL) {
-            codegen_statement(out, stmt, 1);
+            codegen_statement(&inner_out, stmt, 1);
         }
     }
-    sb_append(out, "    return 0;\n");
-    sb_append(out, "}\n");
+    sb_append(&inner_out, "    return 0;\n");
+    sb_append(&inner_out, "}\n");
+
+    sb_append(out, "#include <stdio.h>\n");
+    sb_append(out, "#include <string.h>\n");
+    if (needs_stdlib) {
+        sb_append(out, "#include <stdlib.h>\n");
+    }
+    sb_append(out, "\n");
+    
+    sb_append(out, inner_out.data);
+    sb_free(&inner_out);
 }

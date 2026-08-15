@@ -15,7 +15,10 @@ typedef enum {
     N_IF, N_WHILE, N_FOR, N_RETURN, N_BREAK,
     N_PRINT, N_INPUT, N_EXPR_STMT,
     N_BINARY, N_UNARY, N_ASSIGN, N_CALL,
-    N_LITERAL_NUM, N_LITERAL_STR, N_VARIABLE
+    N_INCDEC, N_LITERAL_NUM, N_LITERAL_STR, N_VARIABLE,
+    N_INDEX, N_ARR_INIT,
+    N_LENGTH,
+    N_ADDR, N_DEREF, N_NULL
 } NodeType;
 
 typedef struct Node Node;
@@ -24,9 +27,11 @@ struct Node {
     NodeType type;
     int line;
     DataType inferred;      /* filled by semantic analysis */
+    int inferred_arr;       /* filled by semantic analysis */
+    int inferred_ptr;       /* filled by semantic analysis */
     union {
         struct { Node **items; int count; }            program;
-        struct { DataType t; char *name; Node *init; } var_decl;
+        struct { DataType t; char *name; Node *init; int array_size; int is_pointer; } var_decl;
         struct { DataType ret_type; char *name; Node **params; int param_count; Node *body; } func_decl;
         struct { Node **items; int count; }            block;
         struct { Node *cond, *then_b, *else_b; }       if_stmt;
@@ -34,15 +39,21 @@ struct Node {
         struct { Node *init, *cond, *step, *body; }    for_stmt;
         struct { Node *expr; }                         return_stmt;
         struct { Node **args; int argc; }              print_stmt;
-        struct { char *name; }                         input_stmt;
+        struct { Node *target; }                       input_stmt;
         struct { Node *expr; }                         expr_stmt;
         struct { TokenType op; Node *left, *right; }   binary;
         struct { TokenType op; Node *operand; }        unary;
-        struct { char *name; Node *value; }            assign;
+        struct { Node *target; TokenType op; Node *value; } assign;
+        struct { Node *target; int is_inc; }           incdec;
         struct { char *name; Node **args; int argc; }  call;
         struct { double value; }                       num;
         struct { char *value; }                        str;
         struct { char *name; }                         variable;
+        struct { Node *target; Node *index; }          index_expr;
+        struct { Node *target; }                       length_expr;
+        struct { Node **items; int count; }            arr_init;
+        struct { Node *operand; }                      addr_expr;
+        struct { Node *operand; }                      deref_expr;
     } as;
 };
 

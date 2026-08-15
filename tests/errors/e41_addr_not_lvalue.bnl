@@ -1,0 +1,2 @@
+shongkha x = 5;
+shongkha pointer p = (x + 1).erthikana();

@@ -8,4 +8,3 @@ int main(void) {
     }
     return 0;
 }
-Read file 'D:\compiler project\tests\cases\007_if.bnl', length: 51 bytes

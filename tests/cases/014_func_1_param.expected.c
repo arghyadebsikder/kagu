@@ -1,4 +1,3 @@
-﻿Read file 'D:\compiler project\tests\cases\014_func_1_param.bnl', length: 62 bytes
 #include <stdio.h>
 #include <string.h>
 

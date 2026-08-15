@@ -1,0 +1,5 @@
+shongkha x = 5;
+shongkha pointer p = x.erthikana();
+jodi (p > faka) {
+    dekhao("no\n");
+}

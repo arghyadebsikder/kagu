@@ -35,6 +35,7 @@ Adding a word to `ALIASES[]` only is the usual mistake: the keyword works, but i
 | `erthikana` | thikana | `&` | T_ADDR | **v2** |
 | `erman` | man | `*` (dereference) | T_DEREF | **v2** |
 | `faka` | fanka | `NULL` | T_NULL | **v2** |
+| `lomba` | lomba | *(array length)* | T_LENGTH | **v2** |
 
 All of the above are **reserved words**. They cannot be used as variable or function names. Using one produces:
 
@@ -73,10 +74,17 @@ The lexer must try the longest match first:
 | `+` | T_PLUS | |
 | `--` | T_DEC | T_MINUS T_MINUS |
 | `-=` | T_MINUS_EQ | |
+| `-` | T_MINUS | |
+| `*=` | T_STAR_EQ | T_STAR T_ASSIGN |
+| `*` | T_STAR | |
+| `/=` | T_SLASH_EQ | T_SLASH T_ASSIGN |
+| `/` | T_SLASH | |
+| `%=` | T_MOD_EQ | T_MOD T_ASSIGN |
+| `%` | T_MOD | |
 | `>=` | T_GTE | T_GT T_ASSIGN |
 | `==` | T_EQ | T_ASSIGN T_ASSIGN |
 
-Order inside the `+` case: check `+`, then `=`, then fall through. Same shape for `-`.
+Order inside the `+` case: check `+`, then `=`, then fall through. Same shape for `-`. For `*`, `/`, `%`: check `=` then fall back.
 
 ## Suggestion behaviour
 
@@ -97,3 +105,21 @@ Order inside the `+` case: check `+`, then `=`, then fall through. Same shape fo
 | `x` | T_IDENT, no suggestion (too short) |
 
 Watch for a collision the new keywords introduce: `man` is an alias of `erman`, and `naam` is a common variable name. They are distance 2 apart, but `naam` resolves as an identifier first because alias lookup runs before suggestion, so no suggestion is produced. There is a test case for this.
+
+## Pointers and References (v2)
+
+| BNLang | C equivalent | Bangalish biboron |
+|---|---|---|
+| `shongkha pointer p = x.erthikana();` | `int *p = &x;` | `x` er memory thikana pointer `p` te rakha hoy. |
+| `dekhao(p.erman());` | `printf("%d", *p);` | Pointer `p` je memory dekhaiche tar man print kora hoy. |
+| `p.erman() = 10;` | `*p = 10;` | Pointer `p` je variable dekhaiche tar bhitore 10 man rakha hoy. |
+| `shongkha pointer q = faka;` | `int *q = NULL;` | Pointer `q` ke khali (NULL) hisebe set kora hoy. |
+| `shongkha pointer p = talika[i].erthikana();` | `int *p = &talika[i];` | Talikar `i` number ghorer thikana `p` te rakha hoy. |
+| `kaj shongkha bodlao(shongkha pointer a, shongkha pointer b)` | `int bodlao(int *a, int *b)` | Function e pointer parameter pathiye pass-by-reference kora jay. |
+| `nao(p.erman());` | `scanf("%d", p);` | Pointer `p` je ghore ache sherasheri sheikhane input neya hoy. |
+
+## Differences from C
+
+- **Assignment is a statement**: `x = 5;` ebong compound assignment `+=`, `-=` statement hisebe kaj kore, expression e boshe na.
+- **Postfix only for `++` and `--`**: `i++` ba `i--` deya jabe, kintu `++i` ba `--i` shuru te deya jabe na.
+- **Array bounds checking**: Talika (array) er bounds browser IDE ba interpreter e check kora hoy (bhul index e runtime error dey), kintu compiled C code e bounds check thake na.

@@ -1,0 +1,10 @@
+kaj shongkha hishab(shongkha a, shongkha b, shongkha pointer jog, shongkha pointer biyog) {
+    jog.erman() = a + b;
+    biyog.erman() = a - b;
+    ferot 0;
+}
+
+shongkha sum = 0;
+shongkha diff = 0;
+hishab(30, 12, sum.erthikana(), diff.erthikana());
+dekhao("Sum: ", sum, ", Diff: ", diff, "\n");

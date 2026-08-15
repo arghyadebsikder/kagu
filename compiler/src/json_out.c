@@ -45,6 +45,7 @@ static const char *token_type_to_str(TokenType type) {
         case T_RBRACE: return "T_RBRACE";
         case T_SEMICOLON: return "T_SEMICOLON";
         case T_COMMA: return "T_COMMA";
+        case T_LENGTH: return "T_LENGTH";
         case T_EOF: return "T_EOF";
         default: return "T_UNKNOWN";
     }

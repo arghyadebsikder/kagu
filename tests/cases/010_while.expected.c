@@ -9,4 +9,3 @@ int main(void) {
     }
     return 0;
 }
-Read file 'D:\compiler project\tests\cases\010_while.bnl', length: 71 bytes

@@ -1,3 +1,4 @@
+shongkha i;
 chalao (i = 0; i < 2; i = i + 1) {
     shongkha j = 0;
     jotokkhon (j < 2) {

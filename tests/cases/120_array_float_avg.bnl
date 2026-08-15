@@ -1,0 +1,8 @@
+// a doshomik array average
+doshomik t sorbochho(4) = {1.5, 2.5, 3.5, 4.5};
+doshomik sum = 0.0;
+chalao (shongkha i = 0; i < 4; i++) {
+    sum += t[i];
+}
+doshomik avg = sum / 4.0;
+dekhao(avg, "\n");

@@ -1,3 +1,0 @@
-shongkha a; shongkha b;
-nao(a); nao(b);
-dekhao("Jog: ", a + b, "\n");

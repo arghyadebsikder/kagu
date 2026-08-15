@@ -1,0 +1,2 @@
+--- errors (1) ---
+Line 1: "t" e 2 ta man dhore, tumi 3 ta diyecho.

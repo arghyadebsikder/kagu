@@ -1,10 +1,43 @@
+# Build outputs
 build/
-node_modules/
-*.o
-AGENTS.md
-docs/
-
-build/
-scratch/
+bin/
 *.exe
 *.o
+*.out
+
+# Node
+node_modules/
+
+# Root scratch / temporary files
+/*.bnl
+/*.c
+/*.expected.c
+/*.txt
+/*.json
+/*.ps1
+scratch/
+test_prog*
+arr_test*
+loop*
+random*
+terr*
+tkw*
+tlex*
+tsb*
+*.tmp
+
+# Spike / deprecated
+spike/
+tmp_test/
+
+# Web IDE (separate repository)
+web/
+
+# Documentation planning / internal docs
+docs/archive/
+docs/tickets/
+docs/*PRD*
+docs/*TRD*
+docs/*MIGRATION*
+docs/PHASE-*
+docs/TICKETS_INDEX*

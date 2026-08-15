@@ -1,0 +1,15 @@
+kaj shongkha boro_choto(shongkha a, shongkha b, shongkha pointer boro, shongkha pointer choto) {
+    jodi (a > b) {
+        boro.erman() = a;
+        choto.erman() = b;
+    } nahole {
+        boro.erman() = b;
+        choto.erman() = a;
+    }
+    ferot 0;
+}
+
+shongkha max = 0;
+shongkha min = 0;
+boro_choto(15, 42, max.erthikana(), min.erthikana());
+dekhao("Boro: ", max, ", Choto: ", min, "\n");

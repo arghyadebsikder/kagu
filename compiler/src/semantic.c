@@ -27,6 +27,7 @@ static void report_undeclared(ErrorList *errors, int line, const char *name) {
     } else {
         err_add(errors, E_SEMANTIC, line, 0, msg);
     }
+    st_declare(name, TYPE_INT, line, 0, 0);
 }
 
 static void report_redeclared(ErrorList *errors, int line, const char *name, int orig_line) {
@@ -35,11 +36,25 @@ static void report_redeclared(ErrorList *errors, int line, const char *name, int
     err_add(errors, E_SEMANTIC, line, 0, msg);
 }
 
+static void check_bare_array(Node *node, ErrorList *errors) {
+    if (!node) return;
+    if (node->inferred_arr != 0) {
+        const char *name = "talika";
+        if (node->type == N_VARIABLE) name = node->as.variable.name;
+        char msg[256];
+        snprintf(msg, sizeof(msg), MSG_ERR_ARRAY_NAKED, node->line, name);
+        err_add(errors, E_SEMANTIC, node->line, 0, msg);
+    }
+}
+
 static int is_comparison(Node *node) {
     if (!node) return 0;
+    if (node->type == N_UNARY && node->as.unary.op == T_BANG) {
+        return 1;
+    }
     if (node->type == N_BINARY) {
         TokenType op = node->as.binary.op;
-        if (op == T_EQ || op == T_NEQ || op == T_LT || op == T_LTE || op == T_GT || op == T_GTE) {
+        if (op == T_EQ || op == T_NEQ || op == T_LT || op == T_LTE || op == T_GT || op == T_GTE || op == T_AND || op == T_OR) {
             return 1;
         }
     }
@@ -103,23 +118,78 @@ static void walk_node(Node *node, ErrorList *errors) {
             break;
 
         case N_VAR_DECL:
-            if (!st_declare(node->as.var_decl.name, node->as.var_decl.t, node->line)) {
+            if (node->as.var_decl.is_pointer && node->as.var_decl.t == TYPE_STR) {
+                char msg[256];
+                snprintf(msg, sizeof(msg), MSG_ERR_PTR_STR, node->line);
+                err_add(errors, E_SEMANTIC, node->line, 0, msg);
+            }
+            if (!st_declare(node->as.var_decl.name, node->as.var_decl.t, node->line, node->as.var_decl.array_size, node->as.var_decl.is_pointer)) {
                 Symbol *orig = st_lookup_current(node->as.var_decl.name);
                 int orig_line = orig ? orig->declared_line : 0;
                 report_redeclared(errors, node->line, node->as.var_decl.name, orig_line);
             }
+            if (node->as.var_decl.array_size != 0 && node->as.var_decl.array_size != -1) {
+                if (node->as.var_decl.array_size < 1 || node->as.var_decl.array_size > 10000) {
+                    char msg[256];
+                    snprintf(msg, sizeof(msg), MSG_ERR_ARRAY_SIZE, node->line);
+                    err_add(errors, E_SEMANTIC, node->line, 0, msg);
+                }
+                if (node->as.var_decl.t == TYPE_STR) {
+                    char msg[256];
+                    snprintf(msg, sizeof(msg), MSG_ERR_ARRAY_STR, node->line);
+                    err_add(errors, E_SEMANTIC, node->line, 0, msg);
+                }
+            }
             if (node->as.var_decl.init) {
                 walk_node(node->as.var_decl.init, errors);
-                DataType init_type = node->as.var_decl.init->inferred;
-                if (init_type != TYPE_NONE) {
-                    if (node->as.var_decl.t == TYPE_STR && init_type != TYPE_STR) {
+                if (node->as.var_decl.array_size != 0 && node->as.var_decl.init->type == N_ARR_INIT) {
+                    int count = node->as.var_decl.init->as.arr_init.count;
+                    if (node->as.var_decl.array_size != -1 && count > node->as.var_decl.array_size) {
                         char msg[256];
-                        snprintf(msg, sizeof(msg), MSG_ERR_ASSIGN_NUM_TO_STR, node->line);
+                        snprintf(msg, sizeof(msg), MSG_ERR_INIT_COUNT, node->line, node->as.var_decl.name, node->as.var_decl.array_size, count);
                         err_add(errors, E_SEMANTIC, node->line, 0, msg);
-                    } else if (node->as.var_decl.t != TYPE_STR && init_type == TYPE_STR) {
+                    }
+                    for (int i = 0; i < count; i++) {
+                        DataType elem_type = node->as.var_decl.init->as.arr_init.items[i]->inferred;
+                        if (elem_type != TYPE_NONE && elem_type != node->as.var_decl.t) {
+                            char msg[256];
+                            snprintf(msg, sizeof(msg), MSG_ERR_INIT_TYPE, node->as.var_decl.init->as.arr_init.items[i]->line, node->as.var_decl.name, type_to_bangalish(node->as.var_decl.t));
+                            err_add(errors, E_SEMANTIC, node->as.var_decl.init->as.arr_init.items[i]->line, 0, msg);
+                        }
+                    }
+                } else if (node->as.var_decl.init->type != N_ARR_INIT) {
+                    check_bare_array(node->as.var_decl.init, errors);
+                    DataType init_type = node->as.var_decl.init->inferred;
+                    int init_ptr = node->as.var_decl.init->inferred_ptr;
+                    
+                    if (node->as.var_decl.is_pointer) {
+                        if (node->as.var_decl.init->type == N_NULL) {
+                            /* fine */
+                        } else if (init_ptr) {
+                            if (init_type != TYPE_NONE && init_type != node->as.var_decl.t) {
+                                char msg[256];
+                                snprintf(msg, sizeof(msg), MSG_ERR_PTR_TYPE_MISMATCH, node->line, node->as.var_decl.name, type_to_bangalish(node->as.var_decl.t));
+                                err_add(errors, E_SEMANTIC, node->line, 0, msg);
+                            }
+                        } else {
+                            char msg[256];
+                            snprintf(msg, sizeof(msg), MSG_ERR_PTR_ASSIGN_NUM, node->line);
+                            err_add(errors, E_SEMANTIC, node->line, 0, msg);
+                        }
+                    } else if (node->as.var_decl.init->type == N_NULL) {
                         char msg[256];
-                        snprintf(msg, sizeof(msg), MSG_ERR_ASSIGN_STR_TO_NUM, node->line);
+                        snprintf(msg, sizeof(msg), MSG_ERR_NULL_TO_NONPTR, node->line);
                         err_add(errors, E_SEMANTIC, node->line, 0, msg);
+                    } else if (init_type != TYPE_NONE) {
+                        if (node->as.var_decl.t == TYPE_STR && init_type != TYPE_STR) {
+                            char msg[256];
+                            snprintf(msg, sizeof(msg), MSG_ERR_ASSIGN_NUM_TO_STR, node->line);
+                            err_add(errors, E_SEMANTIC, node->line, 0, msg);
+                        } else if (node->as.var_decl.t != TYPE_STR && init_type == TYPE_STR) {
+                            char msg[256];
+                            snprintf(msg, sizeof(msg), MSG_ERR_ASSIGN_STR_TO_NUM, node->line);
+                            err_add(errors, E_SEMANTIC, node->line, 0, msg);
+                        }
                     }
                 }
             }
@@ -129,7 +199,12 @@ static void walk_node(Node *node, ErrorList *errors) {
             st_push_scope();
             for (int i = 0; i < node->as.func_decl.param_count; i++) {
                 Node *param = node->as.func_decl.params[i];
-                if (!st_declare(param->as.var_decl.name, param->as.var_decl.t, param->line)) {
+                if (param->as.var_decl.is_pointer && param->as.var_decl.t == TYPE_STR) {
+                    char msg[256];
+                    snprintf(msg, sizeof(msg), MSG_ERR_PTR_STR, param->line);
+                    err_add(errors, E_SEMANTIC, param->line, 0, msg);
+                }
+                if (!st_declare(param->as.var_decl.name, param->as.var_decl.t, param->line, param->as.var_decl.array_size, param->as.var_decl.is_pointer)) {
                     Symbol *orig = st_lookup_current(param->as.var_decl.name);
                     int orig_line = orig ? orig->declared_line : 0;
                     report_redeclared(errors, param->line, param->as.var_decl.name, orig_line);
@@ -152,6 +227,7 @@ static void walk_node(Node *node, ErrorList *errors) {
 
         case N_IF:
             walk_node(node->as.if_stmt.cond, errors);
+            check_bare_array(node->as.if_stmt.cond, errors);
             check_condition(node->as.if_stmt.cond, "jodi", errors);
             walk_node(node->as.if_stmt.then_b, errors);
             if (node->as.if_stmt.else_b) {
@@ -161,6 +237,7 @@ static void walk_node(Node *node, ErrorList *errors) {
 
         case N_WHILE:
             walk_node(node->as.while_stmt.cond, errors);
+            check_bare_array(node->as.while_stmt.cond, errors);
             check_condition(node->as.while_stmt.cond, "jotokkhon", errors);
             loop_depth++;
             walk_node(node->as.while_stmt.body, errors);
@@ -172,6 +249,7 @@ static void walk_node(Node *node, ErrorList *errors) {
             if (node->as.for_stmt.init) walk_node(node->as.for_stmt.init, errors);
             if (node->as.for_stmt.cond) {
                 walk_node(node->as.for_stmt.cond, errors);
+                check_bare_array(node->as.for_stmt.cond, errors);
                 check_condition(node->as.for_stmt.cond, "chalao", errors);
             }
             if (node->as.for_stmt.step) walk_node(node->as.for_stmt.step, errors);
@@ -193,6 +271,7 @@ static void walk_node(Node *node, ErrorList *errors) {
             }
             if (node->as.return_stmt.expr) {
                 walk_node(node->as.return_stmt.expr, errors);
+                check_bare_array(node->as.return_stmt.expr, errors);
             }
             break;
 
@@ -207,38 +286,73 @@ static void walk_node(Node *node, ErrorList *errors) {
         case N_PRINT:
             for (int i = 0; i < node->as.print_stmt.argc; i++) {
                 walk_node(node->as.print_stmt.args[i], errors);
+                check_bare_array(node->as.print_stmt.args[i], errors);
             }
             break;
 
         case N_INPUT:
-            if (!st_lookup(node->as.input_stmt.name)) {
-                report_undeclared(errors, node->line, node->as.input_stmt.name);
-                node->inferred = TYPE_INT;
-            } else {
-                Symbol *sym = st_lookup(node->as.input_stmt.name);
-                node->inferred = sym->type;
+            if (node->as.input_stmt.target->type == N_VARIABLE) {
+                const char *name = node->as.input_stmt.target->as.variable.name;
+                if (!st_lookup(name)) {
+                    report_undeclared(errors, node->line, name);
+                    node->inferred = TYPE_INT;
+                } else {
+                    Symbol *sym = st_lookup(name);
+                    node->inferred = sym->type;
+                }
             }
             break;
 
         case N_EXPR_STMT:
             walk_node(node->as.expr_stmt.expr, errors);
+            check_bare_array(node->as.expr_stmt.expr, errors);
             break;
 
         case N_BINARY:
             walk_node(node->as.binary.left, errors);
+            check_bare_array(node->as.binary.left, errors);
             walk_node(node->as.binary.right, errors);
+            check_bare_array(node->as.binary.right, errors);
             {
                 DataType left = node->as.binary.left->inferred;
                 DataType right = node->as.binary.right->inferred;
                 TokenType op = node->as.binary.op;
 
-                if (op == T_PLUS || op == T_MINUS || op == T_STAR || op == T_SLASH || op == T_MOD) {
+                int left_ptr = node->as.binary.left->inferred_ptr;
+                int right_ptr = node->as.binary.right->inferred_ptr;
+
+                if (left_ptr || right_ptr) {
+                    if (op == T_PLUS || op == T_MINUS || op == T_STAR || op == T_SLASH || op == T_MOD) {
+                        char msg[256];
+                        snprintf(msg, sizeof(msg), MSG_ERR_PTR_ARITH, node->line);
+                        err_add(errors, E_SEMANTIC, node->line, 0, msg);
+                        node->inferred = TYPE_INT;
+                        node->inferred_ptr = 1;
+                    } else if (op == T_EQ || op == T_NEQ) {
+                        node->inferred = TYPE_INT;
+                        node->inferred_ptr = 0;
+                    } else if (op == T_LT || op == T_LTE || op == T_GT || op == T_GTE) {
+                        char msg[256];
+                        snprintf(msg, sizeof(msg), MSG_ERR_PTR_COMPARE, node->line);
+                        err_add(errors, E_SEMANTIC, node->line, 0, msg);
+                        node->inferred = TYPE_INT;
+                        node->inferred_ptr = 0;
+                    } else {
+                        node->inferred = TYPE_INT;
+                        node->inferred_ptr = 0;
+                    }
+                } else if (op == T_PLUS || op == T_MINUS || op == T_STAR || op == T_SLASH || op == T_MOD) {
                     if (left == TYPE_STR || right == TYPE_STR) {
                         char msg[256];
                         snprintf(msg, sizeof(msg), MSG_ERR_TYPE_MIX_STR, node->line);
                         err_add(errors, E_SEMANTIC, node->line, 0, msg);
                         node->inferred = TYPE_FLOAT;
                     } else if (left == TYPE_FLOAT || right == TYPE_FLOAT) {
+                        if (op == T_MOD) {
+                            char msg[256];
+                            snprintf(msg, sizeof(msg), MSG_ERR_MOD_TYPE, node->line, "%");
+                            err_add(errors, E_SEMANTIC, node->line, 0, msg);
+                        }
                         node->inferred = TYPE_FLOAT;
                     } else {
                         node->inferred = TYPE_INT;
@@ -269,26 +383,94 @@ static void walk_node(Node *node, ErrorList *errors) {
 
         case N_UNARY:
             walk_node(node->as.unary.operand, errors);
+            if (node->as.unary.op != T_ADDR) {
+                check_bare_array(node->as.unary.operand, errors);
+            }
             if (node->as.unary.operand->inferred == TYPE_STR) {
                 char msg[256];
                 snprintf(msg, sizeof(msg), MSG_ERR_TYPE_MIX_STR, node->line);
+                err_add(errors, E_SEMANTIC, node->line, 0, msg);
+            }
+            if (node->as.unary.operand->inferred_ptr) {
+                char msg[256];
+                snprintf(msg, sizeof(msg), MSG_ERR_PTR_ARITH, node->line);
                 err_add(errors, E_SEMANTIC, node->line, 0, msg);
             }
             node->inferred = node->as.unary.operand->inferred == TYPE_STR ? TYPE_INT : node->as.unary.operand->inferred;
             break;
 
         case N_ASSIGN:
-            if (!st_lookup(node->as.assign.name)) {
-                report_undeclared(errors, node->line, node->as.assign.name);
-                node->inferred = TYPE_INT;
+            if (node->as.assign.target->type == N_VARIABLE || node->as.assign.target->type == N_INDEX || node->as.assign.target->type == N_DEREF) {
+                walk_node(node->as.assign.target, errors);
+                node->inferred = node->as.assign.target->inferred;
+                node->inferred_ptr = node->as.assign.target->inferred_ptr;
+                
+                if (node->as.assign.target->type == N_VARIABLE) {
+                    Symbol *sym = st_lookup(node->as.assign.target->as.variable.name);
+                    if (sym && sym->array_size != 0) {
+                        char msg[256];
+                        snprintf(msg, sizeof(msg), MSG_ERR_ARRAY_ASSIGN, node->line);
+                        err_add_hint(errors, E_SEMANTIC, node->line, 0, msg, "Loop diye ek ek kore copy koro.");
+                    }
+                }
             } else {
-                Symbol *sym = st_lookup(node->as.assign.name);
-                node->inferred = sym->type;
+                char msg[256];
+                snprintf(msg, sizeof(msg), MSG_ERR_NOT_LVALUE, node->line);
+                err_add(errors, E_SEMANTIC, node->line, 0, msg);
+                node->inferred = TYPE_INT;
             }
+            
+            if (node->as.assign.op != T_ASSIGN && node->inferred == TYPE_STR) {
+                char msg[256];
+                const char *op_str = "";
+                switch(node->as.assign.op) {
+                    case T_PLUS_EQ: op_str = "+="; break;
+                    case T_MINUS_EQ: op_str = "-="; break;
+                    case T_STAR_EQ: op_str = "*="; break;
+                    case T_SLASH_EQ: op_str = "/="; break;
+                    case T_MOD_EQ: op_str = "%="; break;
+                    default: op_str = "?="; break;
+                }
+                snprintf(msg, sizeof(msg), MSG_ERR_COMPOUND_TYPE, node->line, op_str);
+                err_add(errors, E_SEMANTIC, node->line, 0, msg);
+            }
+            
             walk_node(node->as.assign.value, errors);
+            check_bare_array(node->as.assign.value, errors);
+            
+            if (node->as.assign.op == T_MOD_EQ) {
+                if (node->inferred == TYPE_FLOAT || (node->as.assign.value && node->as.assign.value->inferred == TYPE_FLOAT)) {
+                    char msg[256];
+                    snprintf(msg, sizeof(msg), MSG_ERR_MOD_TYPE, node->line, "%=");
+                    err_add(errors, E_SEMANTIC, node->line, 0, msg);
+                }
+            }
+            
             if (node->as.assign.value) {
+                int is_ptr = node->as.assign.target->inferred_ptr;
+                int init_ptr = node->as.assign.value->inferred_ptr;
                 DataType val_type = node->as.assign.value->inferred;
-                if (val_type != TYPE_NONE) {
+                
+                if (is_ptr) {
+                    if (node->as.assign.value->type == N_NULL) {
+                        /* fine */
+                    } else if (init_ptr) {
+                        if (val_type != TYPE_NONE && val_type != node->inferred) {
+                            char msg[256];
+                            const char *name = (node->as.assign.target->type == N_VARIABLE) ? node->as.assign.target->as.variable.name : "pointer";
+                            snprintf(msg, sizeof(msg), MSG_ERR_PTR_TYPE_MISMATCH, node->line, name, type_to_bangalish(node->inferred));
+                            err_add(errors, E_SEMANTIC, node->line, 0, msg);
+                        }
+                    } else {
+                        char msg[256];
+                        snprintf(msg, sizeof(msg), MSG_ERR_PTR_ASSIGN_NUM, node->line);
+                        err_add(errors, E_SEMANTIC, node->line, 0, msg);
+                    }
+                } else if (node->as.assign.value->type == N_NULL) {
+                    char msg[256];
+                    snprintf(msg, sizeof(msg), MSG_ERR_NULL_TO_NONPTR, node->line);
+                    err_add(errors, E_SEMANTIC, node->line, 0, msg);
+                } else if (val_type != TYPE_NONE) {
                     if (node->inferred == TYPE_STR && val_type != TYPE_STR) {
                         char msg[256];
                         snprintf(msg, sizeof(msg), MSG_ERR_ASSIGN_NUM_TO_STR, node->line);
@@ -299,6 +481,24 @@ static void walk_node(Node *node, ErrorList *errors) {
                         err_add(errors, E_SEMANTIC, node->line, 0, msg);
                     }
                 }
+            }
+            break;
+            
+        case N_INCDEC:
+            if (node->as.incdec.target->type == N_VARIABLE || node->as.incdec.target->type == N_INDEX) {
+                walk_node(node->as.incdec.target, errors);
+                node->inferred = node->as.incdec.target->inferred;
+            } else {
+                char msg[256];
+                snprintf(msg, sizeof(msg), MSG_ERR_INC_TARGET, node->line, node->as.incdec.is_inc ? "++" : "--");
+                err_add(errors, E_SEMANTIC, node->line, 0, msg);
+                node->inferred = TYPE_INT;
+            }
+            
+            if (node->inferred == TYPE_STR) {
+                char msg[256];
+                snprintf(msg, sizeof(msg), MSG_ERR_INC_TARGET, node->line, node->as.incdec.is_inc ? "++" : "--");
+                err_add(errors, E_SEMANTIC, node->line, 0, msg);
             }
             break;
 
@@ -332,8 +532,37 @@ static void walk_node(Node *node, ErrorList *errors) {
                     walk_node(node->as.call.args[i], errors);
                     if (sym->is_function && sym->param_types && i < sym->param_count) {
                         DataType expected = sym->param_types[i];
+                        int expected_arr = (sym->param_arrs && sym->param_arrs[i] == -1);
+                        int expected_ptr = (sym->param_ptrs && sym->param_ptrs[i]);
                         DataType actual = node->as.call.args[i]->inferred;
-                        if (expected != TYPE_NONE && actual != TYPE_NONE) {
+                        int actual_arr = (node->as.call.args[i]->inferred_arr != 0);
+                        int actual_ptr = node->as.call.args[i]->inferred_ptr;
+                        
+                        if (expected_ptr) {
+                            if (node->as.call.args[i]->type == N_NULL) {
+                                /* fine */
+                            } else if (!actual_ptr) {
+                                char msg[256];
+                                snprintf(msg, sizeof(msg), MSG_ERR_ARG_TYPE, node->line, node->as.call.name, i + 1, type_to_bangalish(expected));
+                                err_add(errors, E_SEMANTIC, node->line, 0, msg);
+                            } else if (expected != TYPE_NONE && actual != TYPE_NONE && expected != actual) {
+                                char msg[256];
+                                snprintf(msg, sizeof(msg), MSG_ERR_ARG_TYPE, node->line, node->as.call.name, i + 1, type_to_bangalish(expected));
+                                err_add(errors, E_SEMANTIC, node->line, 0, msg);
+                            }
+                        } else if (node->as.call.args[i]->type == N_NULL) {
+                            char msg[256];
+                            snprintf(msg, sizeof(msg), MSG_ERR_NULL_TO_NONPTR, node->line);
+                            err_add(errors, E_SEMANTIC, node->line, 0, msg);
+                        } else if (actual_ptr) {
+                            char msg[256];
+                            snprintf(msg, sizeof(msg), MSG_ERR_ARG_TYPE, node->line, node->as.call.name, i + 1, type_to_bangalish(expected));
+                            err_add(errors, E_SEMANTIC, node->line, 0, msg);
+                        } else if (expected_arr != actual_arr) {
+                            char msg[256];
+                            snprintf(msg, sizeof(msg), MSG_ERR_ARG_KIND, node->line, node->as.call.name, i + 1);
+                            err_add(errors, E_SEMANTIC, node->line, 0, msg);
+                        } else if (expected != TYPE_NONE && actual != TYPE_NONE) {
                             int compatible = 1;
                             if (expected == TYPE_STR && actual != TYPE_STR) compatible = 0;
                             if (expected != TYPE_STR && actual == TYPE_STR) compatible = 0;
@@ -365,10 +594,114 @@ static void walk_node(Node *node, ErrorList *errors) {
             if (!st_lookup(node->as.variable.name)) {
                 report_undeclared(errors, node->line, node->as.variable.name);
                 node->inferred = TYPE_INT;
+                node->inferred_arr = 0;
+                node->inferred_ptr = 0;
             } else {
                 Symbol *sym = st_lookup(node->as.variable.name);
                 node->inferred = sym->type;
+                node->inferred_arr = sym->array_size;
+                node->inferred_ptr = sym->is_pointer;
             }
+            break;
+
+        case N_INDEX:
+            walk_node(node->as.index_expr.target, errors);
+            walk_node(node->as.index_expr.index, errors);
+            check_bare_array(node->as.index_expr.index, errors);
+            
+            if (node->as.index_expr.target->type == N_VARIABLE) {
+                Symbol *sym = st_lookup(node->as.index_expr.target->as.variable.name);
+                if (sym && sym->array_size == 0) {
+                    char msg[256];
+                    snprintf(msg, sizeof(msg), MSG_ERR_INDEX_NOT_ARRAY, node->line, sym->name);
+                    err_add(errors, E_SEMANTIC, node->line, 0, msg);
+                }
+            } else if (node->as.index_expr.target->inferred_arr == 0) {
+                char msg[256];
+                snprintf(msg, sizeof(msg), MSG_ERR_INDEX_NOT_ARRAY, node->line, "???");
+                err_add(errors, E_SEMANTIC, node->line, 0, msg);
+            }
+            
+            if (node->as.index_expr.index->inferred != TYPE_INT) {
+                char msg[256];
+                snprintf(msg, sizeof(msg), MSG_ERR_INDEX_TYPE, node->line);
+                err_add(errors, E_SEMANTIC, node->line, 0, msg);
+            }
+            node->inferred = node->as.index_expr.target->inferred;
+            node->inferred_arr = 0;
+            break;
+
+        case N_LENGTH:
+            walk_node(node->as.length_expr.target, errors);
+            {
+                int arr_size = 0;
+                if (node->as.length_expr.target->type == N_VARIABLE) {
+                    Symbol *sym = st_lookup(node->as.length_expr.target->as.variable.name);
+                    if (sym) {
+                        arr_size = sym->array_size;
+                    }
+                } else {
+                    arr_size = node->as.length_expr.target->inferred_arr;
+                }
+                
+                if (arr_size > 0) {
+                    node->type = N_LITERAL_NUM;
+                    node->as.num.value = arr_size;
+                    node->inferred = TYPE_INT;
+                } else if (arr_size == -1) {
+                    char msg[256];
+                    snprintf(msg, sizeof(msg), MSG_ERR_LENGTH_PARAM, node->line);
+                    err_add(errors, E_SEMANTIC, node->line, 0, msg);
+                    node->inferred = TYPE_INT;
+                } else {
+                    char msg[256];
+                    snprintf(msg, sizeof(msg), MSG_ERR_LENGTH_NOT_ARRAY, node->line);
+                    err_add(errors, E_SEMANTIC, node->line, 0, msg);
+                    node->inferred = TYPE_INT;
+                }
+            }
+            break;
+
+        case N_ARR_INIT:
+            for (int i = 0; i < node->as.arr_init.count; i++) {
+                walk_node(node->as.arr_init.items[i], errors);
+            }
+            if (node->as.arr_init.count > 0) {
+                node->inferred = node->as.arr_init.items[0]->inferred;
+            } else {
+                node->inferred = TYPE_NONE;
+            }
+            break;
+
+        case N_ADDR:
+            walk_node(node->as.addr_expr.operand, errors);
+            if (node->as.addr_expr.operand->type != N_VARIABLE && node->as.addr_expr.operand->type != N_INDEX && node->as.addr_expr.operand->type != N_DEREF) {
+                char msg[256];
+                snprintf(msg, sizeof(msg), MSG_ERR_ADDR_NOT_LVALUE, node->line);
+                err_add(errors, E_SEMANTIC, node->line, 0, msg);
+            }
+            node->inferred = node->as.addr_expr.operand->inferred;
+            node->inferred_ptr = 1;
+            break;
+
+        case N_DEREF:
+            walk_node(node->as.deref_expr.operand, errors);
+            if (!node->as.deref_expr.operand->inferred_ptr) {
+                const char *name = "???";
+                if (node->as.deref_expr.operand->type == N_VARIABLE) {
+                    name = node->as.deref_expr.operand->as.variable.name;
+                }
+                char msg[256];
+                snprintf(msg, sizeof(msg), MSG_ERR_DEREF_NOT_PTR, node->line, name);
+                err_add(errors, E_SEMANTIC, node->line, 0, msg);
+            }
+            node->inferred = node->as.deref_expr.operand->inferred;
+            node->inferred_ptr = 0;
+            break;
+
+        case N_NULL:
+            node->inferred = TYPE_NONE;
+            node->inferred_ptr = 1;
             break;
 
         default:
@@ -382,7 +715,7 @@ static void first_pass_functions(Node *ast, ErrorList *errors) {
     for (int i = 0; i < ast->as.program.count; i++) {
         Node *decl = ast->as.program.items[i];
         if (decl->type == N_FUNC_DECL) {
-            if (!st_declare(decl->as.func_decl.name, decl->as.func_decl.ret_type, decl->line)) {
+            if (!st_declare(decl->as.func_decl.name, decl->as.func_decl.ret_type, decl->line, 0, 0)) {
                 Symbol *orig = st_lookup_current(decl->as.func_decl.name);
                 int orig_line = orig ? orig->declared_line : 0;
                 report_redeclared(errors, decl->line, decl->as.func_decl.name, orig_line);
@@ -393,11 +726,17 @@ static void first_pass_functions(Node *ast, ErrorList *errors) {
                     sym->param_count = decl->as.func_decl.param_count;
                     if (sym->param_count > 0) {
                         sym->param_types = malloc(sym->param_count * sizeof(DataType));
+                        sym->param_arrs = malloc(sym->param_count * sizeof(int));
+                        sym->param_ptrs = malloc(sym->param_count * sizeof(int));
                         for (int p = 0; p < sym->param_count; p++) {
                             sym->param_types[p] = decl->as.func_decl.params[p]->as.var_decl.t;
+                            sym->param_arrs[p] = decl->as.func_decl.params[p]->as.var_decl.array_size;
+                            sym->param_ptrs[p] = decl->as.func_decl.params[p]->as.var_decl.is_pointer;
                         }
                     } else {
                         sym->param_types = NULL;
+                        sym->param_arrs = NULL;
+                        sym->param_ptrs = NULL;
                     }
                 }
             }

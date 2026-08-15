@@ -1,0 +1,150 @@
+(* ==========================================================
+   BNLang grammar, version 2.0
+   Single source of truth. compiler/src/parser.c function names
+   mirror these rule names exactly.
+   Rules marked NEW or CHANGED differ from v1.0.
+   ========================================================== *)
+
+program      = { declaration } ;
+
+declaration  = funcDecl
+             | varDecl
+             | statement ;
+
+(* ---------- declarations ---------- *)
+
+funcDecl     = "kaj" type IDENT "(" [ params ] ")" block ;
+
+params       = param { "," param } ;
+
+(* CHANGED: a parameter may be a pointer or an unsized array *)
+param        = type [ "pointer" ] IDENT [ "sorbochho" "(" ")" ] ;
+
+(* CHANGED: optional pointer marker, optional array size, list initialiser *)
+varDecl      = type [ "pointer" ] IDENT [ arraySize ] [ "=" initialiser ] ";" ;
+
+(* NEW *)
+arraySize    = "sorbochho" "(" NUMBER ")" ;
+
+(* NEW *)
+initialiser  = expression
+             | "{" [ expression { "," expression } ] "}" ;
+
+type         = "shongkha" | "doshomik" | "lekha" ;
+
+(* ---------- statements ---------- *)
+
+statement    = exprStmt
+             | assignStmt
+             | incDecStmt
+             | printStmt
+             | inputStmt
+             | ifStmt
+             | whileStmt
+             | forStmt
+             | returnStmt
+             | breakStmt
+             | block ;
+
+block        = "{" { declaration } "}" ;
+
+exprStmt     = expression ";" ;
+
+(* NEW: assignment is a statement, not an expression. See PRD 3.4 *)
+assignStmt   = lvalue assignOp expression ";" ;
+assignOp     = "=" | "+=" | "-=" | "*=" | "/=" | "%=" ;
+
+(* NEW: postfix only. "++i" is a syntax error with its own message *)
+incDecStmt   = lvalue ( "++" | "--" ) ";" ;
+
+(* NEW *)
+lvalue       = IDENT { "[" expression "]" }
+             | IDENT "." "erman" "(" ")" ;
+
+printStmt    = "dekhao" "(" arguments ")" ";" ;
+
+(* CHANGED: nao can now target an array element or a dereference *)
+inputStmt    = "nao" "(" lvalue ")" ";" ;
+
+ifStmt       = "jodi" "(" expression ")" block
+               { "nahole" "jodi" "(" expression ")" block }
+               [ "nahole" block ] ;
+
+whileStmt    = "jotokkhon" "(" expression ")" block ;
+
+(* CHANGED: the step clause takes ++ / -- / compound assignment *)
+forStmt      = "chalao" "(" forInit expression ";" forStep ")" block ;
+forInit      = varDecl | assignStmt | ";" ;
+forStep      = lvalue ( "++" | "--" )
+             | lvalue assignOp expression ;
+
+returnStmt   = "ferot" [ expression ] ";" ;
+
+breakStmt    = "thamo" ";" ;
+
+(* ---------- expressions ---------- *)
+(* Precedence is encoded by layering, lowest binding first.      *)
+(* CHANGED: assignment removed from this chain.                  *)
+
+expression   = logicOr ;
+
+logicOr      = logicAnd { ( "||" | "tasara" ) logicAnd } ;
+
+logicAnd     = equality { ( "&&" | "ebong" ) equality } ;
+
+equality     = comparison { ( "==" | "!=" ) comparison } ;
+
+comparison   = term { ( ">" | ">=" | "<" | "<=" ) term } ;
+
+term         = factor { ( "+" | "-" ) factor } ;
+
+factor       = unary { ( "*" | "/" | "%" ) unary } ;
+
+unary        = ( "!" | "ulto" | "-" ) unary
+             | postfix ;
+
+(* NEW: indexing and the two pointer forms chain left to right,
+   so talika[i].erthikana() means &talika[i]                      *)
+postfix      = primary { "[" expression "]"
+                       | "." "erthikana" "(" ")"
+                       | "." "erman" "(" ")"
+                       | "." "lomba" "(" ")" } ;
+
+call         = IDENT "(" [ arguments ] ")" ;
+
+arguments    = expression { "," expression } ;
+
+primary      = NUMBER
+             | STRING
+             | "sotti" | "mittha"
+             | "faka"                       (* NEW *)
+             | call
+             | IDENT
+             | "(" expression ")" ;
+
+(* ---------- lexical ---------- *)
+
+IDENT        = ( LETTER | "_" ) { LETTER | DIGIT | "_" } ;
+NUMBER       = DIGIT { DIGIT } [ "." DIGIT { DIGIT } ] ;
+STRING       = '"' { CHAR | ESCAPE } '"' ;
+ESCAPE       = "\n" | "\t" | '\"' | "\\" ;
+COMMENT      = "//" { CHAR } NEWLINE ;      (* skipped by the lexer *)
+LETTER       = "a".."z" | "A".."Z" ;
+DIGIT        = "0".."9" ;
+
+(* ==========================================================
+   Parsing notes
+
+   1. One lookahead token is enough everywhere except the start
+      of a statement, where IDENT can begin an assignment, an
+      increment, or an expression statement. Parse a postfix
+      expression first, then branch on the next token.
+
+   2. "ebong", "tasara" and "ulto" never reach the parser as
+      separate tokens. The lexer maps them to T_AND, T_OR and
+      T_NOT, so the parser is unaware of which spelling was used
+      and the code generator always emits the C symbol.
+
+   3. Nesting depth is capped at 64 blocks and 8 postfix links.
+      Both produce a clean error instead of a stack overflow.
+   ========================================================== *)

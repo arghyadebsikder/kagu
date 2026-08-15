@@ -1,0 +1,5 @@
+doshomik f = 3.5;
+doshomik pointer p = f.erthikana();
+dekhao(p.erman(), "\n");
+p.erman() = 7.25;
+dekhao(f, " ", p.erman(), "\n");

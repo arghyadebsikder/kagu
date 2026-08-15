@@ -1,0 +1,5 @@
+shongkha t sorbochho(3) = {10, 20, 30};
+shongkha pointer p = t[1].erthikana();
+dekhao(p.erman(), "\n");
+p.erman() = 99;
+dekhao(t[0], " ", t[1], " ", t[2], "\n");

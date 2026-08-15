@@ -1,0 +1,10 @@
+kaj shongkha copy(shongkha dst sorbochho(), shongkha src sorbochho(), shongkha n) {
+    chalao (shongkha i = 0; i < n; i++) {
+        dst[i] = src[i];
+    }
+    ferot 0;
+}
+shongkha s sorbochho(3) = {7, 8, 9};
+shongkha d sorbochho(3);
+copy(d, s, 3);
+dekhao(d[0], " ", d[1], " ", d[2], "\n");

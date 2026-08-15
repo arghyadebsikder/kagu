@@ -1,9 +1,0 @@
-shongkha x = 5;
-shongkha x = 6;
-dekhao(total);
-kaj shongkha a() { ferot b(); }
-kaj shongkha b() { ferot 1; }
-{
-    shongkha x = 7;
-    dekhao(x);
-}

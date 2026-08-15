@@ -1,0 +1,9 @@
+// finding the maximum
+shongkha t sorbochho(5) = {12, 45, 7, 89, 23};
+shongkha max = t[0];
+chalao (shongkha i = 1; i < 5; i++) {
+    jodi (t[i] > max) {
+        max = t[i];
+    }
+}
+dekhao(max, "\n");

@@ -1,3 +1,2 @@
 ﻿--- errors (1) ---
 Oboidho number literal.
-Read file 'D:\compiler project\tests\errors\e05_bad_number.bnl', length: 34 bytes

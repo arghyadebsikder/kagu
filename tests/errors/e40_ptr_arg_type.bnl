@@ -1,0 +1,5 @@
+kaj shongkha f(shongkha pointer a) {
+    ferot a.erman();
+}
+shongkha x = 5;
+f(x);

@@ -1,0 +1,2 @@
+--- errors (1) ---
+Line 5: "f" er 1 number argument e talika lagbe.

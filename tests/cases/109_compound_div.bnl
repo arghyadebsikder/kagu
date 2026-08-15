@@ -1,0 +1,3 @@
+shongkha x = 10;
+x /= 2;
+dekhao(x, "\n");

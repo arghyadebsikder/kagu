@@ -1,0 +1,11 @@
+shongkha t sorbochho(5);
+doshomik d sorbochho(2) = {1.5, 2.5};
+
+chalao (shongkha i = 0; i < 5; i++) {
+    nao(t[i]);
+}
+
+chalao (shongkha i = 0; i < 5; i++) {
+    dekhao(t[i], " ");
+}
+dekhao("\n", d[0], "\n");

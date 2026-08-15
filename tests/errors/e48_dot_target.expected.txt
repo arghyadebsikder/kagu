@@ -1,0 +1,2 @@
+--- errors (1) ---
+Line 2: "." er pore "erthikana()" ba "erman()" lagbe.

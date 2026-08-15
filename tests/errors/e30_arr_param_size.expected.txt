@@ -1,0 +1,3 @@
+--- errors (2) ---
+Line 1: parameter er "sorbochho()" khali rakho.
+Line 1: "f" theke kichu ferot dewa hoy nai.

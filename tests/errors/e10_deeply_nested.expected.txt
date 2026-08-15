@@ -1,3 +1,2 @@
-﻿Read file 'D:\compiler project\tests\errors\e10_deeply_nested.bnl', length: 200 bytes
---- errors (1) ---
+﻿--- errors (1) ---
 Line 1: onek beshi nested block.

@@ -1,0 +1,2 @@
+--- errors (1) ---
+Line 1: "lekha" er talika (array) v2 te nai.

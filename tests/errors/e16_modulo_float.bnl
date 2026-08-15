@@ -1,0 +1,3 @@
+doshomik f = 1.5;
+shongkha x = f % 2;
+f %= 2;

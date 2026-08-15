@@ -1,0 +1,8 @@
+kaj shongkha fill(shongkha pointer p, shongkha val) {
+    p.erman() = val;
+    ferot 0;
+}
+
+shongkha a = 0;
+fill(a.erthikana(), 42);
+dekhao(a, "\n");

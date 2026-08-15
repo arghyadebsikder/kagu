@@ -1,0 +1,14 @@
+// Test initialization with type coercion
+doshomik x = 3.0;
+doshomik y = 3.0;
+shongkha z = (x * y) / 2;
+dekhao(z, "\n");
+
+// Test direct assignment with type coercion
+z = 7.99;
+dekhao(z, "\n");
+
+// Test compound assignment with type coercion
+doshomik f = 1.5;
+z *= f;
+dekhao(z, "\n");

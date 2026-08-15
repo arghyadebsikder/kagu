@@ -1,0 +1,6 @@
+shongkha pointer p = faka;
+{
+    shongkha x = 5;
+    p = x.erthikana();
+}
+dekhao(p.erman());

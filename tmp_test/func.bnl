@@ -1,9 +1,0 @@
-kaj shongkha jog(shongkha a, shongkha b) {
-    ferot a + b;
-}
-kaj shongkha nil() {
-    ferot 0;
-}
-shongkha r = jog(2, 3) + nil();
-lekha n = "hello";
-dekhao(r);

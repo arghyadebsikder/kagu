@@ -13,6 +13,12 @@ void test_keyword_lookup() {
     assert(keyword_lookup("dekhaoo") == T_IDENT);
     assert(keyword_lookup("x") == T_IDENT);
     assert(keyword_lookup("na hole") == T_ELSE);
+    assert(keyword_lookup("ebong") == T_AND);
+    assert(keyword_lookup("abong") == T_AND);
+    assert(keyword_lookup("tasara") == T_OR);
+    assert(keyword_lookup("tachara") == T_OR);
+    assert(keyword_lookup("ulto") == T_BANG);
+    assert(keyword_lookup("ulta") == T_BANG);
     printf("test_keyword_lookup passed\n");
 }
 
@@ -31,6 +37,9 @@ void test_keyword_suggest() {
     /* songkha dist to shongkha is 1 ('h' missing). So it should suggest shongkha. */
     assert(sugg3 != NULL && strcmp(sugg3, "shongkha") == 0);
 
+    const char *sugg4 = keyword_suggest("ebng");
+    assert(sugg4 != NULL && strcmp(sugg4, "ebong") == 0);
+
     printf("test_keyword_suggest passed\n");
 }
 
@@ -38,6 +47,9 @@ void test_keyword_to_c() {
     assert(strcmp(keyword_to_c(T_TYPE_INT), "int") == 0);
     assert(strcmp(keyword_to_c(T_PRINT), "printf") == 0);
     assert(strcmp(keyword_to_c(T_FUNC), "") == 0);
+    assert(strcmp(keyword_to_c(T_AND), "&&") == 0);
+    assert(strcmp(keyword_to_c(T_OR), "||") == 0);
+    assert(strcmp(keyword_to_c(T_BANG), "!") == 0);
     printf("test_keyword_to_c passed\n");
 }
 

@@ -1,0 +1,4 @@
+--- errors (2) ---
+Line 3: puro talika ek shathe copy kora jabe na.
+Loop diye ek ek kore copy koro.
+Line 3: "a" er kon ghor ta chao? [] diye bolo.

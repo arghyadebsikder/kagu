@@ -1,0 +1,5 @@
+shongkha i = 0;
+jotokkhon (i < 5) {
+    dekhao(i, "\n");
+    i++;
+}

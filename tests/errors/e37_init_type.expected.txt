@@ -1,0 +1,2 @@
+--- errors (1) ---
+Line 1: "t" er talika te shudhu shongkha rakha jabe.

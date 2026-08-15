@@ -1,0 +1,4 @@
+shongkha x = 0;
+shongkha pointer p = x.erthikana();
+nao(p.erman());
+dekhao("Paoa geche: ", x, "\n");

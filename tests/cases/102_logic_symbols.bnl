@@ -1,0 +1,5 @@
+shongkha a = 1;
+shongkha b = 0;
+jodi (a == 1 && b == 0) { dekhao("dui tai thik\n"); }
+jodi (a == 5 || b == 0) { dekhao("ekta thik\n"); }
+jodi (! (a == b)) { dekhao("alada\n"); }

@@ -23,7 +23,7 @@
  * - symtab.c: scopes, scope_depth
  * - ast.c: arena, arena_count, arena_cap
  * - semantic.c: in_function, loop_depth
- * - interp.c: func_table, func_table_count
+ * - interp.c: func_table, func_table_count, box_arena_head
  */
 void reset_all(void) {
     ast_arena_free_all();

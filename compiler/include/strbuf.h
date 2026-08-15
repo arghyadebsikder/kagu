@@ -17,5 +17,6 @@ void  sb_append_escaped(StrBuf *b, const char *s);
 void  sb_indent(StrBuf *b, int level);
 char *sb_take(StrBuf *b);
 void  sb_free(StrBuf *b);
+char *dup_string(const char *s);   /* malloc + copy; NULL-safe */
 
 #endif // STRBUF_H

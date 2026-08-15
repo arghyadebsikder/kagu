@@ -1,0 +1,11 @@
+shongkha a = 1;
+shongkha b = 2;
+jodi (a == 1 ebong b == 2) {
+    dekhao("ebong kaj kore\n");
+}
+jodi (a == 0 tasara b == 2) {
+    dekhao("tasara kaj kore\n");
+}
+jodi (ulto (a == 0)) {
+    dekhao("ulto kaj kore\n");
+}

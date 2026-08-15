@@ -1,4 +1,3 @@
 ﻿--- errors (2) ---
 Line 1: "(" missing.
 Line 1: "jodi()" er bhitore tulona (comparison) lagbe.
-Read file 'D:\compiler project\tests\errors\e03_missing_paren.bnl', length: 28 bytes

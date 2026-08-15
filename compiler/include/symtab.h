@@ -10,13 +10,17 @@ typedef struct {
     int param_count;
     int declared_line;
     DataType *param_types;
+    int *param_arrs;
+    int *param_ptrs;
+    int array_size;
+    int is_pointer;
 } Symbol;
 
 void    st_init(void);
 void    st_free(void);
 void    st_push_scope(void);
 void    st_pop_scope(void);
-int     st_declare(const char *name, DataType t, int line);   /* 0 if already in current scope */
+int     st_declare(const char *name, DataType t, int line, int array_size, int is_pointer);   /* 0 if already in current scope */
 Symbol *st_lookup(const char *name);          /* searches inner to outer, NULL if absent */
 Symbol *st_lookup_current(const char *name);  /* current scope only */
 const char *st_suggest_function(const char *name);

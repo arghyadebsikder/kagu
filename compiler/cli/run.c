@@ -1,4 +1,4 @@
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__APPLE__)
 #define _POSIX_C_SOURCE 200809L
 #endif
 
@@ -190,7 +190,7 @@ int run_build_executable(const char *bnl_filename, const char *out_path,
     }
 
     /* Write C code to <temp_dir>/prog.c */
-    char prog_c_path[1024];
+    char prog_c_path[1056];
     snprintf(prog_c_path, sizeof(prog_c_path), "%s%cprog.c", temp_dir, PATH_SEP);
 
     FILE *fc = fopen(prog_c_path, "wb");
@@ -346,7 +346,7 @@ int run_program(const char *bnl_filename, int keep_temp, int verbose, int no_col
         return 2;
     }
 
-    char prog_c_path[1024];
+    char prog_c_path[1056];
     snprintf(prog_c_path, sizeof(prog_c_path), "%s%cprog.c", temp_dir, PATH_SEP);
 
     FILE *fc = fopen(prog_c_path, "wb");
@@ -360,7 +360,7 @@ int run_program(const char *bnl_filename, int keep_temp, int verbose, int no_col
     fclose(fc);
     free(c_code);
 
-    char prog_exe_path[1024];
+    char prog_exe_path[1056];
 #ifdef _WIN32
     snprintf(prog_exe_path, sizeof(prog_exe_path), "%s%cprog.exe", temp_dir, PATH_SEP);
 #else

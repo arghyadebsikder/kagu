@@ -3,9 +3,14 @@ set -e
 
 mkdir -p build
 
+set +e
 OUTPUT=$(gcc -std=c11 -Wall -Wextra -g -Icompiler/include compiler/src/*.c compiler/api/*.c compiler/cli/*.c -o build/kagu 2>&1)
-echo "$OUTPUT"
-if echo "$OUTPUT" | grep -iq "warning"; then
+STATUS=$?
+set -e
+if [ -n "$OUTPUT" ]; then
+    echo "$OUTPUT"
+fi
+if [ $STATUS -ne 0 ] || echo "$OUTPUT" | grep -iq "warning"; then
     exit 1
 fi
 

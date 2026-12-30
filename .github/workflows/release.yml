@@ -86,14 +86,14 @@ jobs:
         run: |
           ./scripts/build_wasm.sh
           node tests/run_tests.js
+          mkdir -p dist-web
+          cp build/bnlang.js docs/keywords.md dist-web/
 
       - name: Upload bnlang.js and keywords.md
         uses: actions/upload-artifact@v4
         with:
           name: kagu-web-bundle
-          path: |
-            build/bnlang.js
-            docs/keywords.md
+          path: dist-web/*
 
   publish:
     name: Publish GitHub Release

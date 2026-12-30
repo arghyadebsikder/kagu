@@ -1,3 +1,7 @@
+#ifndef _WIN32
+#define _POSIX_C_SOURCE 200809L
+#endif
+
 #include "cc_detect.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -38,7 +42,7 @@ static void test_cc_find_invalid_env_fallback(void) {
 #ifdef _WIN32
     _putenv("KAGU_CC=definitely_not_a_compiler");
 #else
-    putenv("KAGU_CC=definitely_not_a_compiler");
+    setenv("KAGU_CC", "definitely_not_a_compiler", 1);
 #endif
     const char *cc = cc_find();
     /* Should fall through to system compiler rather than failing or returning nonsense */
@@ -52,7 +56,7 @@ static void test_cc_find_valid_env_override(void) {
 #ifdef _WIN32
     _putenv("KAGU_CC=gcc");
 #else
-    putenv("KAGU_CC=gcc");
+    setenv("KAGU_CC", "gcc", 1);
 #endif
     const char *cc = cc_find();
     assert(cc != NULL);
@@ -63,7 +67,7 @@ static void test_cc_find_valid_env_override(void) {
 #ifdef _WIN32
     _putenv("KAGU_CC=");
 #else
-    putenv("KAGU_CC=");
+    unsetenv("KAGU_CC");
 #endif
     cc_reset();
 }

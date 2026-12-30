@@ -26,6 +26,11 @@ for key in "${msg_keys[@]}"; do
     fi
 done
 
+DIFF_FLAGS=""
+if diff --strip-trailing-cr /dev/null /dev/null > /dev/null 2>&1; then
+    DIFF_FLAGS="--strip-trailing-cr"
+fi
+
 update=0
 if [ "$1" = "--update" ]; then
     update=1
@@ -47,11 +52,11 @@ for f in tests/cases/*.bnl; do
     
     ./build/bnlangc "$f" > "$out" 2>/dev/null
     
-    if diff -q --strip-trailing-cr "$out" "$exp" > /dev/null 2>&1; then
+    if diff -q $DIFF_FLAGS "$out" "$exp" > /dev/null 2>&1; then
         pass=$((pass+1))
     else
         echo "FAIL: $f"
-        diff --strip-trailing-cr "$exp" "$out"
+        diff $DIFF_FLAGS "$exp" "$out"
         fail=$((fail+1))
     fi
     rm -f "$out"
@@ -72,11 +77,11 @@ for f in tests/errors/*.bnl; do
         ./build/bnlangc --run "$f" < /dev/null > "$out" 2>&1
     fi
     
-    if diff -q --strip-trailing-cr "$out" "$exp" > /dev/null 2>&1; then
+    if diff -q $DIFF_FLAGS "$out" "$exp" > /dev/null 2>&1; then
         pass=$((pass+1))
     else
         echo "FAIL: $f"
-        diff --strip-trailing-cr "$exp" "$out"
+        diff $DIFF_FLAGS "$exp" "$out"
         fail=$((fail+1))
     fi
     rm -f "$out"
@@ -100,11 +105,11 @@ for f in tests/cases/*.bnl; do
     ./build/kagu run "$f" < "$in" > /tmp/c_out.txt 2>&1
     ./build/kagu run --interp "$f" < "$in" > /tmp/i_out.txt 2>&1
     
-    if diff -q --strip-trailing-cr /tmp/c_out.txt /tmp/i_out.txt > /dev/null 2>&1; then
+    if diff -q $DIFF_FLAGS /tmp/c_out.txt /tmp/i_out.txt > /dev/null 2>&1; then
         ipass=$((ipass+1))
     else
         echo "INTERPRETER MISMATCH: $f"
-        diff --strip-trailing-cr /tmp/c_out.txt /tmp/i_out.txt
+        diff $DIFF_FLAGS /tmp/c_out.txt /tmp/i_out.txt
         ifail=$((ifail+1))
     fi
 done

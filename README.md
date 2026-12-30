@@ -1,5 +1,9 @@
 # Kagu — BNLang Compiler & Native Toolchain
 
+[![CI](https://github.com/ibra-cium/kagu/actions/workflows/ci.yml/badge.svg)](https://github.com/ibra-cium/kagu/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/ibra-cium/kagu)](https://github.com/ibra-cium/kagu/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 **Kagu** is the open-source compiler and native CLI toolchain for **BNLang (v2.1)** — a statically typed, C-family programming language with **Bangalish** (Bangla written in Latin letters) keywords.
 
 Kagu compiles BNLang source code into clean, readable **ANSI C11** and also ships a built-in **tree-walking interpreter** (the exact same C core compiles via Emscripten to power the browser IDE at [kagu-web-one.vercel.app](https://kagu-web-one.vercel.app/)).
@@ -21,13 +25,25 @@ It is written in **plain C11 with zero external dependencies** — hand-written 
 
 ## Quick Start
 
-### Prerequisites
+### Option 1: Install Prebuilt Binary
+
+Download the latest archive for **Linux**, **macOS**, or **Windows** from [GitHub Releases](https://github.com/ibra-cium/kagu/releases).
+
+On Linux or macOS, you can also run:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ibra-cium/kagu/main/scripts/install.sh | bash
+```
+
+### Option 2: Build from Source
+
+#### Prerequisites
 
 - A C11 compiler (`gcc` or `clang`)
 - A POSIX shell (`bash` — on Windows, Git Bash works out of the box)
 - *(Optional)* [Emscripten](https://emscripten.org/) and Node.js if you want to build and test the browser bundle
 
-### Build
+#### Build
 
 ```bash
 git clone https://github.com/ibra-cium/kagu.git
@@ -214,7 +230,8 @@ kagu/
 │   ├── api/          # String-in / JSON-out entry point (native & Emscripten)
 │   └── cli/          # Native `kagu` CLI (main.c, cc_detect.c, run.c, report.c)
 ├── docs/             # Language grammar, keyword table, error catalog, CLI ref
-├── scripts/          # Native (build_native.sh) and Emscripten (build_wasm.sh) builds
+├── scripts/          # Native/Emscripten build scripts and Unix installer
+├── .github/          # CI workflows (Linux/macOS/Windows + Emscripten) & issue templates
 ├── tests/
 │   ├── cases/        # Positive test cases (.bnl, .expected.c, .in, .expected.out)
 │   ├── errors/       # Diagnostic regression cases (.bnl, .expected.txt)
@@ -223,6 +240,7 @@ kagu/
 │   ├── run_exec.sh   # Dual-backend execution verifier (gcc vs. interpreter)
 │   └── run_tests.js  # Node.js test runner for the Emscripten build
 ├── AGENTS.md         # Architecture invariants and coding conventions
+├── LICENSE           # MIT License
 └── README.md
 ```
 
@@ -289,13 +307,20 @@ To keep both the native CLI and the browser Emscripten build healthy, please fol
 
 ### Ideas for First Contributions
 
-- Writing edge-case `.bnl` test programs to test parity between compiled C and `--interp`
-- Testing and improving Linux/macOS/Windows portability in `compiler/cli/` and `scripts/`
-- Refining Bangalish error messages and suggestions in `compiler/src/messages.c` so beginners understand them on the first read
-- Checking memory safety with `valgrind` / AddressSanitizer and fixing any leaks or undefined behavior
+- **Message catalog sync check (`T-175`):** Renumber `docs/error_messages.md` into a single clean sequence and add an automated check in `tests/run_tests.sh` asserting that every `MSG_*` symbol in `compiler/src/messages.c` matches `docs/error_messages.md`.
+- **Edge-case dual-backend verification sweep (`T-176`):** Write `.bnl` regression tests for edge cases (uninitialized variables, negative modulo, shadowing, recursion depth limits, empty `chalao` clauses, `'\0'` char handling) and verify compiled C and `--interp` agree.
+- **Diagnostics polish:** Refine Bangalish error messages and fix hints in `compiler/src/messages.c` so beginners understand them on the first read.
+- **Memory & sanitizer checks:** Run `valgrind` / AddressSanitizer across the test suite and fix any leaks or undefined behavior.
 
 ---
 
-## Related Projects
+## Related Projects & Web Sync
 
 - **[kagu-web](https://github.com/ibra-cium/kagu-web)** — Browser-based BNLang IDE, C transpiler inspector, and static online judge ([live demo](https://kagu-web-one.vercel.app/)).
+- Every tagged release (`v*`) automatically builds and attaches `bnlang.js` and `keywords.md` alongside the native `kagu` binaries on [GitHub Releases](https://github.com/ibra-cium/kagu/releases), keeping `kagu` and `kagu-web` version-locked cleanly.
+
+---
+
+## License
+
+Distributed under the MIT License. See [`LICENSE`](LICENSE) for details.

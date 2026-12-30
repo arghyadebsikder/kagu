@@ -1,2 +1,6 @@
 *.bnl text eol=lf
 *.expected.c text eol=lf
+*.expected.txt text eol=lf
+*.expected.out text eol=lf
+*.in text eol=lf
+*.sh text eol=lf

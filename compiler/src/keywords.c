@@ -18,6 +18,10 @@ static const KeywordAlias ALIASES[] = {
     
     {"lekha", T_TYPE_STR},
     
+    {"okkhor", T_TYPE_CHAR},
+    {"okhor", T_TYPE_CHAR},
+    {"akkhor", T_TYPE_CHAR},
+    
     {"dekhao", T_PRINT},
     {"dekhaw", T_PRINT},
     
@@ -74,7 +78,8 @@ static const KeywordAlias ALIASES[] = {
     
     {"faka", T_NULL},
     {"fanka", T_NULL},
-    {"lomba", T_LENGTH}
+    {"lomba", T_LENGTH},
+    {"ghor", T_PRECISION}
 };
 static const int NUM_ALIASES = sizeof(ALIASES) / sizeof(ALIASES[0]);
 
@@ -88,6 +93,7 @@ static const CanonicalKeyword CANONICAL[] = {
     {"shongkha", T_TYPE_INT, "int"},
     {"doshomik", T_TYPE_FLOAT, "float"},
     {"lekha", T_TYPE_STR, "char[100]"},
+    {"okkhor", T_TYPE_CHAR, "char"},
     {"dekhao", T_PRINT, "printf"},
     {"nao", T_INPUT, "scanf"},
     {"jodi", T_IF, "if"},
@@ -107,7 +113,8 @@ static const CanonicalKeyword CANONICAL[] = {
     {"erthikana", T_ADDR, "&"},
     {"erman", T_DEREF, "*"},
     {"faka", T_NULL, "NULL"},
-    {"lomba", T_LENGTH, ""}
+    {"lomba", T_LENGTH, ""},
+    {"ghor", T_PRECISION, ""}
 };
 static const int NUM_CANONICAL = sizeof(CANONICAL) / sizeof(CANONICAL[0]);
 

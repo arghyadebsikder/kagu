@@ -1,0 +1,2 @@
+--- errors (1) ---
+Line 3: "ghor()" e shudhu shongkha likho, variable na.

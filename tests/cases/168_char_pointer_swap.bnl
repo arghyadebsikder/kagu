@@ -1,0 +1,14 @@
+// 168_char_pointer_swap.bnl — T-165: okkhor pointer pass-by-reference
+// Mirrors 120_pointer_swap but for char
+kaj shongkha bodlao(okkhor pointer a, okkhor pointer b) {
+    okkhor tmp = a.erman();
+    a.erman() = b.erman();
+    b.erman() = tmp;
+    ferot 0;
+}
+
+okkhor x = 'P';
+okkhor y = 'Q';
+dekhao(x, y, "\n");
+bodlao(x.erthikana(), y.erthikana());
+dekhao(x, y, "\n");

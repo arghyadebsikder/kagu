@@ -1,0 +1,3 @@
+doshomik pi = 3.14159;
+shongkha n = 2;
+dekhao(pi.ghor(n));

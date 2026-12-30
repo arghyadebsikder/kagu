@@ -1,0 +1,2 @@
+--- errors (1) ---
+Line 2: "ghor()" e 0 theke 17 er moddhe shongkha dao.

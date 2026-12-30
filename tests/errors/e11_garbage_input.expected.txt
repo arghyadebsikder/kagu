@@ -1,4 +1,4 @@
-﻿--- errors (4) ---
+--- errors (4) ---
 Line 1: Ochena character '@'.
 Line 1: Ochena character '#'.
 Line 1: ";" missing.

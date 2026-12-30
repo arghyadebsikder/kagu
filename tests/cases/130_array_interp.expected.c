@@ -1,5 +1,4 @@
-﻿#include <stdio.h>
-#include <string.h>
+#include <stdio.h>
 
 int main(void) {
     int t[5] = {10, 20, 30, 40, 50};

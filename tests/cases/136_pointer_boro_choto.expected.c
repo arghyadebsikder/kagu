@@ -1,5 +1,4 @@
 #include <stdio.h>
-#include <string.h>
 
 int boro_choto(int a, int b, int *boro, int *choto) {
     if (a > b) {

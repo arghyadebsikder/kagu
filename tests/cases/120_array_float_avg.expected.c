@@ -1,5 +1,4 @@
-﻿#include <stdio.h>
-#include <string.h>
+#include <stdio.h>
 
 int main(void) {
     float t[4] = {1.5, 2.5, 3.5, 4.5};

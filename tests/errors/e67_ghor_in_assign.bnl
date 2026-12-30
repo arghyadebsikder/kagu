@@ -1,0 +1,2 @@
+doshomik x = 1.5;
+doshomik y = x.ghor(2);

@@ -1,0 +1,12 @@
+// 167_char_func.bnl — T-165: char as parameter and return type
+kaj okkhor boro(okkhor a) {
+    jodi (a >= 'a' ebong a <= 'z') {
+        ferot a - 32;
+    }
+    ferot a;
+}
+
+okkhor c = 'g';
+okkhor u = boro(c);
+dekhao(u);
+dekhao("\n");

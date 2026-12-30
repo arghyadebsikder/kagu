@@ -124,23 +124,28 @@ Do not guess at syntax. This is the whole v2 language.
 // types
 shongkha x = 5;              // int
 doshomik pi = 3.14;          // float
-lekha naam = "Rafi";         // char[100]
+lekha naam = "Rafi";         // char[100]  — a fixed 100-char buffer, NOT a single char
+okkhor c = 'A';              // char  — a single character  (v2.1)
+okkhor nl = '\n';            // escape sequences: \n \t \r \\ \' \0
 
 // arrays — the identifier is the name, sorbochho() is the size
 shongkha talika sorbochho(5);
 shongkha t sorbochho(3) = {1, 2, 3};
 talika[0] = 9;
 dekhao(talika[i]);
+okkhor buf sorbochho(20);    // char buf[20] — array of chars, NOT a lekha
 
 // pointers
 shongkha pointer p = x.erthikana();   // int *p = &x;
 dekhao(p.erman());                    // printf("%d", *p);
 p.erman() = 10;                       // *p = 10;
 shongkha pointer q = faka;            // int *q = NULL;
+okkhor pointer cp = c.erthikana();    // char *cp = &c;  — allowed (v2.1)
 
 // operators
 x += 5;  x -= 1;  x *= 2;  x /= 2;  x %= 3;
 i++;  i--;
+c++;                                  // 'a' becomes 'b' — okkhor supports ++ / -- / %
 jodi (a > 0 ebong b > 0) { }          // &&
 jodi (a == 1 tasara b == 1) { }       // ||
 jodi (ulto (a == b)) { }              // !
@@ -155,16 +160,29 @@ thamo;
 kaj shongkha jog(shongkha a, shongkha b) { ferot a + b; }
 kaj shongkha jogfol(shongkha a sorbochho(), shongkha n) { }   // array param
 kaj shongkha bodlao(shongkha pointer a, shongkha pointer b) { } // pointer param
+kaj okkhor boro(okkhor a) { ferot a; }   // okkhor param and return (v2.1)
 
 // io
 dekhao("Hello", x);
+dekhao(pi);                           // 3.14  — default %.2f
+dekhao(pi.ghor(4));                   // 3.1416 — per-call precision override (v2.1)
+dekhao(pi.ghor(0));                   // 3
 nao(x);  nao(talika[i]);  nao(p.erman());
+nao(c);                               // scanf(" %c", &c) — leading space, see gotchas
 ```
 
 Two rules that agents get wrong constantly:
 
 - **Assignment and `++` are statements, not expressions.** `y = (i++) + 3` and `jodi (x = 5)` are syntax errors on purpose. Do not "fix" this.
 - **`++` is postfix only.** `++i` is an error with its own message.
+
+`.ghor(n)` rules (v2.1):
+
+- `doshomik` expressions only — not `shongkha`, not `okkhor`, not `lekha`.
+- `n` is an integer **literal** 0–17, not a variable.
+- Only as a direct argument of `dekhao`. `doshomik y = x.ghor(2);` and `jodi (x.ghor(2) > 1)` are errors.
+- No chaining: `x.ghor(2).ghor(3)` is an error.
+- `p.erman().ghor(2)` is allowed when `p` is a `doshomik pointer`.
 
 ---
 
@@ -175,12 +193,14 @@ Stop and ask. Do not invent language features.
 Specifically, do **not** add without being asked:
 
 - structs, `switch`, `do-while`, `goto`
-- pointer arithmetic (`p + 1`), pointers to pointers, `lekha pointer`
+- pointer arithmetic (`p + 1`), pointers to pointers
+- `lekha pointer` — **banned**; `okkhor pointer` is **allowed** and is the right way to walk text
 - arrays of arrays, dynamic arrays, `malloc`
 - string concatenation with `+`
 - type inference / `var`-style declarations
 - prefix `++i`
-- standard library functions beyond `printf`, `scanf` and `strcpy`
+- standard library functions beyond `printf`, `scanf`, `strcpy` and `strcmp`
+- `strcmp` is used internally by codegen for `lekha ==`; do not call it directly from `semantic.c`
 - npm packages or a build step in `web/`
 
 Scope creep is the main risk to this project's deadline. v2 scope is fixed in the PRD.
@@ -286,13 +306,19 @@ One ticket per commit where possible. Reference the ticket ID in the body.
 ## Things that will waste your time if you forget them
 
 - `N_ASSIGN` holds a `Node *target`, not a `char *name`, and `N_INPUT` holds `Node *target` too. Anything written against v1 that reads `assign.name` or `input_stmt.name` is broken.
-- The type enum is `TYPE_INT / TYPE_FLOAT / TYPE_STR / TYPE_NONE`, and `var_decl` names its type field `t`. Do not rename them.
+- The type enum is `TYPE_INT / TYPE_FLOAT / TYPE_STR / TYPE_NONE / TYPE_CHAR`, and `var_decl` names its type field `t`. Do not rename any of them; `TYPE_CHAR` was appended at the end of the enum so the JSON serialisation by number stays stable.
 - Token names follow the existing file: `T_MOD`, `T_NEQ`, `T_LTE`, `T_GTE`, `T_BANG`. Not `T_PERCENT`, `T_NE`, `T_LE`, `T_GE`, `T_NOT`.
+- New token names (v2.1): `T_TYPE_CHAR` (the keyword `okkhor`), `T_CHAR_LIT` (a `'A'` literal), `T_PRECISION` (the keyword `ghor`).
 - `chalao` did not accept a declaration in its header before v2. If a header-declared counter fails to parse, T-102 is not finished.
 - Two-character operators need maximal munch. `+` must check `++` and `+=` before falling through.
 - The compiler is called repeatedly in one process. Globals must be reset, including the box arena.
-- `nao(naam)` for a `lekha` variable does **not** take `&`. `scanf("%s", naam)`, not `&naam`.
+- `nao(naam)` for a `lekha` variable does **not** take `&`. `scanf("%99s", naam)`, not `&naam`. The width limit prevents a stack smash on long input (T-172).
+- `nao(c)` for an `okkhor` variable emits `scanf(" %c", &c)` **with a leading space**. Without it, the newline from a previous `nao(shongkha)` is consumed as the character and every mixed-input program reads garbage.
 - `nao(p.erman())` emits `scanf("%d", p)`, not `&*p`. The student reads this code.
+- `lekha` and an `okkhor` array are both `char[]` in generated C, but they are different `DataType`s inside the compiler. Never collapse them. `dekhao(buf)` on an `okkhor buf` must report MSG_ERR_ARRAY_NAKED (31), not print a `%s`.
+- `okkhor` counts as an integer type for `++`, `--`, `%` and `%=`. MSG_ERR_INC_TARGET (22) and MSG_ERR_MOD_TYPE (23b) must accept it. `okkhor + shongkha` has type `shongkha`.
+- `lekha == lekha` in codegen must emit `strcmp(a, b) == 0`, not a C pointer comparison (which is always false for two different variables). Add `#include <string.h>` only when a string comparison or copy appears.
+- `N_PRECISION` sets `inferred = TYPE_NONE`. If you find yourself special-casing `N_CHAR_LIT` in codegen, `inferred` was not set in semantic.c and the fix belongs there.
 - The parser must not stop at the first error. Panic-mode recovery is a requirement.
 - Every path passed to `system()` must be quoted. Windows paths contain spaces.
 - The interpreter does not bounds-check by accident — it does it on purpose, and generated C does not. Do not "fix" either one.

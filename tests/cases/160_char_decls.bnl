@@ -1,0 +1,8 @@
+kaj okkhor boro(okkhor a) {
+    ferot a;
+}
+
+okkhor c = 'A';
+okkhor buf sorbochho(3) = {'a', 'b', 'c'};
+okkhor pointer p = c.erthikana();
+dekhao(c, "\n");

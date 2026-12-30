@@ -1,4 +1,4 @@
-﻿--- errors (3) ---
+--- errors (3) ---
 Line 1: Ochena character '^'.
 Line 1: ";" missing.
 Line ses korte semicolon (;) dao.

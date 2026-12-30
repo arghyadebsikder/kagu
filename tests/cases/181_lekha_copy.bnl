@@ -1,0 +1,10 @@
+lekha a = "original";
+lekha b = a;
+dekhao(b, "\n");
+
+b = "modified";
+dekhao(a, "\n");
+dekhao(b, "\n");
+
+a = b;
+dekhao(a, "\n");

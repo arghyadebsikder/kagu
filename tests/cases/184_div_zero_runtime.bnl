@@ -1,0 +1,5 @@
+// 184_div_zero_runtime.bnl — T-173: runtime division by zero
+shongkha a = 10;
+shongkha b;
+nao(b);
+dekhao(a / b);

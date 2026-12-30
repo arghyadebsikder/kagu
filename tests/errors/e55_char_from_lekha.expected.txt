@@ -1,0 +1,3 @@
+--- errors (1) ---
+Line 1: "okkhor"-e "lekha" rakha jabe na.
+Ekta okkhor '...' likho.

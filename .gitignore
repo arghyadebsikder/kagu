@@ -4,6 +4,7 @@ bin/
 *.exe
 *.o
 *.out
+!*.expected.out
 
 # Node
 node_modules/

@@ -1,0 +1,3 @@
+--- errors (2) ---
+Line 1: '' er bhitore ekta okkhor dao.
+Line 1: ekhane expression deya hoy nai.

@@ -1,5 +1,4 @@
 #include <stdio.h>
-#include <string.h>
 
 int hishab(int a, int b, int *jog, int *biyog) {
     *jog = a + b;

@@ -1,4 +1,4 @@
-﻿--- errors (2) ---
+--- errors (2) ---
 Line 1: ";" missing.
 Line ses korte semicolon (;) dao.
 Line 2: "a" declare kora hoy nai.

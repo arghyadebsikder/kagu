@@ -1,0 +1,6 @@
+// e60_char_index_out.bnl — T-165: okkhor array out-of-bounds (interpreter only, MSG_RT_INDEX_OUT=34)
+okkhor buf sorbochho(3);
+buf[0] = 'a';
+buf[1] = 'b';
+buf[2] = 'c';
+dekhao(buf[5]);

@@ -63,4 +63,28 @@ extern const char *MSG_RT_INDEX_OUT;
 extern const char *MSG_RT_NULL_DEREF;
 extern const char *MSG_RT_DEAD_DEREF;
 
+/* T-160: character literals */
+extern const char *MSG_ERR_CHAR_EMPTY;
+extern const char *MSG_ERR_CHAR_TOO_LONG;
+extern const char *MSG_SUGGEST_CHAR_TOO_LONG;
+extern const char *MSG_ERR_CHAR_UNTERM;
+extern const char *MSG_ERR_BAD_ESCAPE;
+extern const char *MSG_SUGGEST_BAD_ESCAPE;
+
+/* T-163: okkhor semantic errors */
+extern const char *MSG_ERR_ASSIGN_STR_TO_CHAR;
+extern const char *MSG_SUGGEST_ASSIGN_STR_TO_CHAR;
+extern const char *MSG_ERR_ASSIGN_CHAR_TO_STR;
+extern const char *MSG_ERR_CHAR_FLOAT_MIX;
+
+/* T-167: ghor precision errors */
+extern const char *MSG_ERR_GHOR_ARG;
+
+/* T-168: ghor semantic errors */
+extern const char *MSG_ERR_GHOR_TYPE;
+extern const char *MSG_ERR_GHOR_RANGE;
+extern const char *MSG_ERR_GHOR_PLACE;
+extern const char *MSG_ERR_GHOR_CHAIN;
+
 #endif /* BNLANG_MESSAGES_H */
+

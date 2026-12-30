@@ -1,0 +1,3 @@
+// e72_mod_zero_literal.bnl — T-173: literal modulo by zero (MSG_ERR_DIV_ZERO=17a)
+shongkha a = 10;
+shongkha b = a % 0;

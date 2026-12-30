@@ -1,5 +1,4 @@
 #include <stdio.h>
-#include <string.h>
 
 int main(void) {
     float f = 3.5;

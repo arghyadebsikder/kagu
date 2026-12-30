@@ -1,0 +1,29 @@
+// Array input and bubble sort
+shongkha n;
+dekhao("Array-er size koto? ");
+nao(n);
+
+shongkha talika sorbochho(100);
+
+dekhao("Shongkha gulo dao:\n");
+chalao (shongkha i = 0; i < n; i++) {
+    dekhao("Shongkha ", i + 1, ": ");
+    nao(talika[i]);
+}
+
+// Bubble sort algorithm
+chalao (shongkha i = 0; i < n - 1; i++) {
+    chalao (shongkha j = 0; j < n - 1 - i; j++) {
+        jodi (talika[j] > talika[j + 1]) {
+            shongkha tmp = talika[j];
+            talika[j] = talika[j + 1];
+            talika[j + 1] = tmp;
+        }
+    }
+}
+
+dekhao("\nSajano talika (sorted array):\n");
+chalao (shongkha i = 0; i < n; i++) {
+    dekhao(talika[i], " ");
+}
+dekhao("\n");

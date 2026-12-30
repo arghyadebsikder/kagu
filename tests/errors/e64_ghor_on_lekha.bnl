@@ -1,0 +1,2 @@
+lekha s = "hi";
+dekhao(s.ghor(2));

@@ -1,0 +1,2 @@
+--- errors (1) ---
+Line 1: "okkhor" akta keyword, name hisebe kaj korbe na.

@@ -1,7 +1,6 @@
-﻿#include <stdio.h>
-#include <string.h>
+#include <stdio.h>
 
 int main(void) {
-    printf("Hello World\r\n");
+    printf("Hello World\n");
     return 0;
 }

@@ -1,0 +1,5 @@
+a == b: shoman
+a != c: alada
+a == literal: shoman
+literal == c: shoman
+a != literal: alada

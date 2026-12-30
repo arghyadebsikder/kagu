@@ -1,0 +1,13 @@
+// 169_char_arith.bnl — T-165: char arithmetic
+// 'a' + 1 = 'b'; 'Z' - 'A' = 25 (shongkha); c %= 26 wraps
+okkhor c = 'a';
+c++;
+dekhao(c);
+dekhao("\n");
+shongkha offset = 'Z' - 'A';
+dekhao(offset);
+dekhao("\n");
+okkhor d = 'A';
+d += 4;
+dekhao(d);
+dekhao("\n");

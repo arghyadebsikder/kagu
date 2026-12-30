@@ -1,4 +1,4 @@
-﻿--- errors (3) ---
+--- errors (3) ---
 Line 2: string er ses e " nai.
 Line 1: ";" missing.
 Line ses korte semicolon (;) dao.

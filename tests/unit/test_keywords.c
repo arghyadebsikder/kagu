@@ -19,6 +19,10 @@ void test_keyword_lookup() {
     assert(keyword_lookup("tachara") == T_OR);
     assert(keyword_lookup("ulto") == T_BANG);
     assert(keyword_lookup("ulta") == T_BANG);
+    assert(keyword_lookup("okkhor") == T_TYPE_CHAR);
+    assert(keyword_lookup("okhor") == T_TYPE_CHAR);
+    assert(keyword_lookup("akkhor") == T_TYPE_CHAR);
+    assert(keyword_lookup("ghor") == T_PRECISION);
     printf("test_keyword_lookup passed\n");
 }
 
@@ -40,16 +44,27 @@ void test_keyword_suggest() {
     const char *sugg4 = keyword_suggest("ebng");
     assert(sugg4 != NULL && strcmp(sugg4, "ebong") == 0);
 
+    const char *sugg5 = keyword_suggest("okkor");
+    assert(sugg5 != NULL && strcmp(sugg5, "okkhor") == 0);
+
+    const char *sugg6 = keyword_suggest("okkhora");
+    assert(sugg6 != NULL && strcmp(sugg6, "okkhor") == 0);
+
+    const char *sugg7 = keyword_suggest("ghor");
+    assert(sugg7 != NULL && strcmp(sugg7, "ghor") == 0);
+
     printf("test_keyword_suggest passed\n");
 }
 
 void test_keyword_to_c() {
     assert(strcmp(keyword_to_c(T_TYPE_INT), "int") == 0);
+    assert(strcmp(keyword_to_c(T_TYPE_CHAR), "char") == 0);
     assert(strcmp(keyword_to_c(T_PRINT), "printf") == 0);
     assert(strcmp(keyword_to_c(T_FUNC), "") == 0);
     assert(strcmp(keyword_to_c(T_AND), "&&") == 0);
     assert(strcmp(keyword_to_c(T_OR), "||") == 0);
     assert(strcmp(keyword_to_c(T_BANG), "!") == 0);
+    assert(strcmp(keyword_to_c(T_PRECISION), "") == 0);
     printf("test_keyword_to_c passed\n");
 }
 

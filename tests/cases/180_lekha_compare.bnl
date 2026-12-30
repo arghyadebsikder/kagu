@@ -1,0 +1,33 @@
+lekha a = "apple";
+lekha b = "apple";
+lekha c = "banana";
+
+jodi (a == b) {
+    dekhao("a == b: shoman\n");
+} nahole {
+    dekhao("a == b: alada\n");
+}
+
+jodi (a != c) {
+    dekhao("a != c: alada\n");
+} nahole {
+    dekhao("a != c: shoman\n");
+}
+
+jodi (a == "apple") {
+    dekhao("a == literal: shoman\n");
+} nahole {
+    dekhao("a == literal: alada\n");
+}
+
+jodi ("banana" == c) {
+    dekhao("literal == c: shoman\n");
+} nahole {
+    dekhao("literal == c: alada\n");
+}
+
+jodi (a != "banana") {
+    dekhao("a != literal: alada\n");
+} nahole {
+    dekhao("a != literal: shoman\n");
+}

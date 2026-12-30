@@ -1,0 +1,5 @@
+// 185_div_zero_float.bnl — T-173: runtime float division by zero
+doshomik a = 1.5;
+doshomik b;
+nao(b);
+dekhao(a / b);

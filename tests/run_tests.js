@@ -1,6 +1,12 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const child_process = require('child_process');
+
+if (!global.gc) {
+    const res = child_process.spawnSync(process.execPath, ['--expose-gc', ...process.argv.slice(1)], { stdio: 'inherit' });
+    process.exit(res.status ?? 0);
+}
 
 async function main() {
     // 1. Load the Emscripten module
@@ -34,9 +40,12 @@ async function main() {
 
     const mod = await createBNLang();
     const compileFn = mod.cwrap('bnlang_compile', 'number', ['string']);
+    const compileWithInputFn = mod.cwrap('bnlang_compile_with_input', 'number', ['string', 'string']);
 
-    function compile(sourceText) {
-        const ptr = compileFn(sourceText);
+    function compile(sourceText, inputText) {
+        const ptr = (inputText !== undefined)
+            ? compileWithInputFn(sourceText, inputText)
+            : compileFn(sourceText);
         try {
             const jsonStr = mod.UTF8ToString(ptr);
             return JSON.parse(jsonStr);
@@ -58,8 +67,10 @@ async function main() {
         const files = fs.readdirSync(dir).filter(f => f.endsWith('.bnl'));
         for (const file of files) {
             const bnlPath = path.join(dir, file);
+            const inPath = path.join(dir, file.replace('.bnl', '.in'));
+            const inputText = fs.existsSync(inPath) ? fs.readFileSync(inPath, 'utf8') : undefined;
             const src = fs.readFileSync(bnlPath, 'utf8');
-            const res = compile(src);
+            const res = compile(src, inputText);
             
             const expectedPath = expectError 
                 ? path.join(dir, file.replace('.bnl', '.expected.txt'))
@@ -77,8 +88,8 @@ async function main() {
 
             let actualStr = '';
             
-            // If the baseline expects errors (the expected string contains '--- errors')
-            if (expectedStr.includes('--- errors')) {
+            // If the baseline expects errors (the expected string contains '--- errors' or '--- bhul')
+            if (expectError && expectedStr.includes('--- errors')) {
                 if (res.errors && res.errors.length > 0) {
                     actualStr = `--- errors (${res.errors.length}) ---\n`;
                     let errorLines = [];
@@ -96,7 +107,6 @@ async function main() {
                 if (expectedLines.length > 1 && expectedLines[0].startsWith('--- errors')) {
                     let eHeader = expectedLines[0];
                     let eBody = expectedLines.slice(1).join('\n').split(/Line \d+:/).filter(s => s.trim().length > 0).map(s => 'Line ' + s.trim().match(/^\d+/)?.[0] + ':' + s.replace(/^\d+:/, ''));
-                    // Actually, simpler sorting: just sort the lines that start with 'Line '
                     let eErrorLines = [];
                     let curr = '';
                     for (let i = 1; i < expectedLines.length; i++) {
@@ -110,6 +120,23 @@ async function main() {
                     if (curr) eErrorLines.push(curr);
                     eErrorLines.sort();
                     expectedStr = eHeader + '\n' + eErrorLines.join('\n').trim();
+                }
+            } else if (expectError && expectedStr.includes('--- bhul')) {
+                if (res.errors && res.errors.length > 0) {
+                    actualStr = `--- bhul (${res.errors.length}) ---\n`;
+                    let errorLines = [];
+                    for (const e of res.errors) {
+                        const body = e.message.replace(/^Line \d+:\s*/, '');
+                        const col = e.col <= 0 ? 1 : e.col;
+                        const loc = `Line ${e.line}:${col}`.padEnd(11);
+                        let str = `${loc} ${body}`;
+                        if (e.suggestion && e.suggestion.length > 0) {
+                            str += `\n           ${e.suggestion}`;
+                        }
+                        errorLines.push(str);
+                    }
+                    actualStr += errorLines.join('\n');
+                    actualStr = actualStr.trim();
                 }
             } else {
                 actualStr = res.c_code ? res.c_code.replace(/\r\n/g, '\n').trim() : '';
@@ -145,6 +172,9 @@ async function main() {
     
     const loopSrc = fs.readFileSync(path.join(casesDir, files[0]), 'utf8');
     
+    // Warm up JIT and initial allocations
+    compile(loopSrc);
+
     // Force garbage collection before the baseline if possible
     if (global.gc) {
         global.gc();
@@ -178,3 +208,4 @@ main().catch(err => {
     console.error(err);
     process.exit(1);
 });
+

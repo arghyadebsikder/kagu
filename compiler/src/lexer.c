@@ -1,8 +1,10 @@
 #include <stdlib.h>
 #include <string.h>
+#include <stdio.h>
 #include "lexer.h"
 #include "strbuf.h"
 #include "keywords.h"
+#include "messages.h"
 
 static int is_digit(char c) {
     return c >= '0' && c <= '9';
@@ -14,6 +16,19 @@ static int is_alpha(char c) {
 
 static int is_alphanumeric(char c) {
     return is_alpha(c) || is_digit(c);
+}
+
+static int decode_escape(char esc, char *out) {
+    switch (esc) {
+        case 'n': *out = '\n'; return 1;
+        case 't': *out = '\t'; return 1;
+        case 'r': *out = '\r'; return 1;
+        case '\\': *out = '\\'; return 1;
+        case '\'': *out = '\''; return 1;
+        case '"': *out = '"'; return 1;
+        case '0': *out = '\0'; return 1;
+        default: return 0;
+    }
 }
 
 static void init(Lexer *l, const char *src, ErrorList *errors) {
@@ -66,6 +81,8 @@ static Token make_token(Lexer *l, TokenType type) {
     
     if (type == T_NUMBER) {
         t.literal.num = 0.0;
+    } else if (type == T_CHAR_LIT) {
+        t.literal.ch = 0;
     } else {
         t.literal.str = NULL;
     }
@@ -164,15 +181,14 @@ Token *lexer_scan(const char *src, int *out_count, ErrorList *errors) {
                     advance(&lexer);
                     if (at_end(&lexer)) break;
                     char esc = advance(&lexer);
-                    switch (esc) {
-                        case 'n': sb_append_char(&buf, '\n'); break;
-                        case 't': sb_append_char(&buf, '\t'); break;
-                        case '"': sb_append_char(&buf, '"'); break;
-                        case '\\': sb_append_char(&buf, '\\'); break;
-                        default:
-                            err_addf(errors, E_LEXICAL, lexer.line, start_col, "Oboidho escape sequence.");
-                            has_error = 1;
-                            break;
+                    char decoded = 0;
+                    if (decode_escape(esc, &decoded)) {
+                        sb_append_char(&buf, decoded);
+                    } else {
+                        char msg[256];
+                        snprintf(msg, sizeof(msg), MSG_ERR_BAD_ESCAPE, lexer.line, esc);
+                        err_add_hint(errors, E_LEXICAL, lexer.line, start_col, msg, MSG_SUGGEST_BAD_ESCAPE);
+                        has_error = 1;
                     }
                 } else {
                     char c_str = advance(&lexer);
@@ -199,6 +215,70 @@ Token *lexer_scan(const char *src, int *out_count, ErrorList *errors) {
                 added = 1;
             } else {
                 sb_free(&buf);
+            }
+        } else if (c == '\'') {
+            int char_line = lexer.line;
+            int char_col = start_col;
+            int char_count = 0;
+            char decoded_val = 0;
+            int has_bad_escape = 0;
+            char bad_esc = 0;
+
+            while (peek(&lexer) != '\'' && peek(&lexer) != '\n' && !at_end(&lexer)) {
+                if (peek(&lexer) == '\\') {
+                    advance(&lexer);
+                    if (peek(&lexer) == '\n' || at_end(&lexer)) {
+                        break;
+                    }
+                    char esc = advance(&lexer);
+                    char decoded = 0;
+                    if (decode_escape(esc, &decoded)) {
+                        if (char_count == 0) {
+                            decoded_val = decoded;
+                        }
+                        char_count++;
+                    } else {
+                        if (!has_bad_escape) {
+                            has_bad_escape = 1;
+                            bad_esc = esc;
+                        }
+                        char_count++;
+                    }
+                } else {
+                    char ch = advance(&lexer);
+                    if (char_count == 0) {
+                        decoded_val = ch;
+                    }
+                    char_count++;
+                }
+            }
+
+            if (peek(&lexer) == '\'') {
+                /* Consume closing quote */
+                advance(&lexer);
+
+                if (has_bad_escape) {
+                    char msg[256];
+                    snprintf(msg, sizeof(msg), MSG_ERR_BAD_ESCAPE, char_line, bad_esc);
+                    err_add_hint(errors, E_LEXICAL, char_line, char_col, msg, MSG_SUGGEST_BAD_ESCAPE);
+                } else if (char_count == 0) {
+                    char msg[256];
+                    snprintf(msg, sizeof(msg), MSG_ERR_CHAR_EMPTY, char_line);
+                    err_add(errors, E_LEXICAL, char_line, char_col, msg);
+                } else if (char_count > 1) {
+                    char msg[256];
+                    snprintf(msg, sizeof(msg), MSG_ERR_CHAR_TOO_LONG, char_line);
+                    err_add_hint(errors, E_LEXICAL, char_line, char_col, msg, MSG_SUGGEST_CHAR_TOO_LONG);
+                } else {
+                    t = make_token(&lexer, T_CHAR_LIT);
+                    t.literal.ch = (int)(unsigned char)decoded_val;
+                    added = 1;
+                }
+            } else {
+                /* Unterminated character literal: stops at newline or EOF */
+                char msg[256];
+                snprintf(msg, sizeof(msg), MSG_ERR_CHAR_UNTERM, char_line);
+                err_add(errors, E_LEXICAL, char_line, char_col, msg);
             }
         } else if (is_alpha(c)) {
             while (is_alphanumeric(peek(&lexer))) {
@@ -312,3 +392,4 @@ void tokens_free(Token *tokens, int count) {
     }
     free(tokens);
 }
+

@@ -8,10 +8,12 @@
 
 static int in_function = 0;
 static int loop_depth = 0;
+static Node *current_parent = NULL;
 
 void semantic_reset(void) {
     in_function = 0;
     loop_depth = 0;
+    current_parent = NULL;
 }
 
 static void walk_node(Node *node, ErrorList *errors);
@@ -45,6 +47,20 @@ static void check_bare_array(Node *node, ErrorList *errors) {
         snprintf(msg, sizeof(msg), MSG_ERR_ARRAY_NAKED, node->line, name);
         err_add(errors, E_SEMANTIC, node->line, 0, msg);
     }
+}
+
+static int is_literal_zero(Node *node) {
+    if (!node) return 0;
+    if (node->type == N_LITERAL_NUM) {
+        return node->as.num.value == 0.0;
+    }
+    if (node->type == N_CHAR_LIT) {
+        return node->as.ch.value == 0;
+    }
+    if (node->type == N_UNARY && (node->as.unary.op == T_MINUS || node->as.unary.op == T_PLUS)) {
+        return is_literal_zero(node->as.unary.operand);
+    }
+    return 0;
 }
 
 static int is_comparison(Node *node) {
@@ -81,7 +97,35 @@ static const char *type_to_bangalish(DataType t) {
         case TYPE_INT: return "shongkha";
         case TYPE_FLOAT: return "doshomik";
         case TYPE_STR: return "lekha";
+        case TYPE_CHAR: return "okkhor";
         default: return "ojana";
+    }
+}
+
+static void check_assignment_types(DataType target_type, DataType val_type, int line, ErrorList *errors) {
+    if (target_type == TYPE_NONE || val_type == TYPE_NONE) return;
+
+    if (target_type == TYPE_CHAR && val_type == TYPE_STR) {
+        char msg[256];
+        snprintf(msg, sizeof(msg), MSG_ERR_ASSIGN_STR_TO_CHAR, line);
+        err_add_hint(errors, E_SEMANTIC, line, 0, msg, MSG_SUGGEST_ASSIGN_STR_TO_CHAR);
+    } else if (target_type == TYPE_STR && val_type == TYPE_CHAR) {
+        char msg[256];
+        snprintf(msg, sizeof(msg), MSG_ERR_ASSIGN_CHAR_TO_STR, line);
+        err_add(errors, E_SEMANTIC, line, 0, msg);
+    } else if ((target_type == TYPE_CHAR && val_type == TYPE_FLOAT) ||
+               (target_type == TYPE_FLOAT && val_type == TYPE_CHAR)) {
+        char msg[256];
+        snprintf(msg, sizeof(msg), MSG_ERR_CHAR_FLOAT_MIX, line);
+        err_add(errors, E_SEMANTIC, line, 0, msg);
+    } else if (target_type == TYPE_STR && val_type != TYPE_STR) {
+        char msg[256];
+        snprintf(msg, sizeof(msg), MSG_ERR_ASSIGN_NUM_TO_STR, line);
+        err_add(errors, E_SEMANTIC, line, 0, msg);
+    } else if (target_type != TYPE_STR && val_type == TYPE_STR) {
+        char msg[256];
+        snprintf(msg, sizeof(msg), MSG_ERR_ASSIGN_STR_TO_NUM, line);
+        err_add(errors, E_SEMANTIC, line, 0, msg);
     }
 }
 
@@ -109,6 +153,9 @@ static void walk_block(Node **items, int count, ErrorList *errors) {
 
 static void walk_node(Node *node, ErrorList *errors) {
     if (!node) return;
+
+    Node *parent = current_parent;
+    current_parent = node;
 
     switch (node->type) {
         case N_PROGRAM:
@@ -181,15 +228,7 @@ static void walk_node(Node *node, ErrorList *errors) {
                         snprintf(msg, sizeof(msg), MSG_ERR_NULL_TO_NONPTR, node->line);
                         err_add(errors, E_SEMANTIC, node->line, 0, msg);
                     } else if (init_type != TYPE_NONE) {
-                        if (node->as.var_decl.t == TYPE_STR && init_type != TYPE_STR) {
-                            char msg[256];
-                            snprintf(msg, sizeof(msg), MSG_ERR_ASSIGN_NUM_TO_STR, node->line);
-                            err_add(errors, E_SEMANTIC, node->line, 0, msg);
-                        } else if (node->as.var_decl.t != TYPE_STR && init_type == TYPE_STR) {
-                            char msg[256];
-                            snprintf(msg, sizeof(msg), MSG_ERR_ASSIGN_STR_TO_NUM, node->line);
-                            err_add(errors, E_SEMANTIC, node->line, 0, msg);
-                        }
+                        check_assignment_types(node->as.var_decl.t, init_type, node->line, errors);
                     }
                 }
             }
@@ -291,6 +330,7 @@ static void walk_node(Node *node, ErrorList *errors) {
             break;
 
         case N_INPUT:
+            walk_node(node->as.input_stmt.target, errors);
             if (node->as.input_stmt.target->type == N_VARIABLE) {
                 const char *name = node->as.input_stmt.target->as.variable.name;
                 if (!st_lookup(name)) {
@@ -300,6 +340,8 @@ static void walk_node(Node *node, ErrorList *errors) {
                     Symbol *sym = st_lookup(name);
                     node->inferred = sym->type;
                 }
+            } else {
+                node->inferred = node->as.input_stmt.target->inferred;
             }
             break;
 
@@ -342,11 +384,21 @@ static void walk_node(Node *node, ErrorList *errors) {
                         node->inferred_ptr = 0;
                     }
                 } else if (op == T_PLUS || op == T_MINUS || op == T_STAR || op == T_SLASH || op == T_MOD) {
+                    if ((op == T_SLASH || op == T_MOD) && is_literal_zero(node->as.binary.right)) {
+                        char msg[256];
+                        snprintf(msg, sizeof(msg), MSG_ERR_DIV_ZERO, node->line);
+                        err_add(errors, E_SEMANTIC, node->line, 0, msg);
+                    }
                     if (left == TYPE_STR || right == TYPE_STR) {
                         char msg[256];
                         snprintf(msg, sizeof(msg), MSG_ERR_TYPE_MIX_STR, node->line);
                         err_add(errors, E_SEMANTIC, node->line, 0, msg);
                         node->inferred = TYPE_FLOAT;
+                    } else if ((left == TYPE_CHAR && right == TYPE_FLOAT) || (left == TYPE_FLOAT && right == TYPE_CHAR)) {
+                        char msg[256];
+                        snprintf(msg, sizeof(msg), MSG_ERR_CHAR_FLOAT_MIX, node->line);
+                        err_add(errors, E_SEMANTIC, node->line, 0, msg);
+                        node->inferred = TYPE_INT;
                     } else if (left == TYPE_FLOAT || right == TYPE_FLOAT) {
                         if (op == T_MOD) {
                             char msg[256];
@@ -362,6 +414,10 @@ static void walk_node(Node *node, ErrorList *errors) {
                         char msg[256];
                         snprintf(msg, sizeof(msg), MSG_ERR_TYPE_MIX_STR, node->line);
                         err_add(errors, E_SEMANTIC, node->line, 0, msg);
+                    } else if ((left == TYPE_CHAR && right == TYPE_FLOAT) || (left == TYPE_FLOAT && right == TYPE_CHAR)) {
+                        char msg[256];
+                        snprintf(msg, sizeof(msg), MSG_ERR_CHAR_FLOAT_MIX, node->line);
+                        err_add(errors, E_SEMANTIC, node->line, 0, msg);
                     } else if (left == TYPE_STR && right == TYPE_STR) {
                         if (op != T_EQ && op != T_NEQ) {
                             char msg[256];
@@ -374,6 +430,10 @@ static void walk_node(Node *node, ErrorList *errors) {
                     if (left == TYPE_STR || right == TYPE_STR) {
                         char msg[256];
                         snprintf(msg, sizeof(msg), MSG_ERR_TYPE_MIX_STR, node->line);
+                        err_add(errors, E_SEMANTIC, node->line, 0, msg);
+                    } else if ((left == TYPE_CHAR && right == TYPE_FLOAT) || (left == TYPE_FLOAT && right == TYPE_CHAR)) {
+                        char msg[256];
+                        snprintf(msg, sizeof(msg), MSG_ERR_CHAR_FLOAT_MIX, node->line);
                         err_add(errors, E_SEMANTIC, node->line, 0, msg);
                     }
                     node->inferred = TYPE_INT;
@@ -438,6 +498,14 @@ static void walk_node(Node *node, ErrorList *errors) {
             walk_node(node->as.assign.value, errors);
             check_bare_array(node->as.assign.value, errors);
             
+            if (node->as.assign.op == T_SLASH_EQ || node->as.assign.op == T_MOD_EQ) {
+                if (is_literal_zero(node->as.assign.value)) {
+                    char msg[256];
+                    snprintf(msg, sizeof(msg), MSG_ERR_DIV_ZERO, node->line);
+                    err_add(errors, E_SEMANTIC, node->line, 0, msg);
+                }
+            }
+
             if (node->as.assign.op == T_MOD_EQ) {
                 if (node->inferred == TYPE_FLOAT || (node->as.assign.value && node->as.assign.value->inferred == TYPE_FLOAT)) {
                     char msg[256];
@@ -471,21 +539,13 @@ static void walk_node(Node *node, ErrorList *errors) {
                     snprintf(msg, sizeof(msg), MSG_ERR_NULL_TO_NONPTR, node->line);
                     err_add(errors, E_SEMANTIC, node->line, 0, msg);
                 } else if (val_type != TYPE_NONE) {
-                    if (node->inferred == TYPE_STR && val_type != TYPE_STR) {
-                        char msg[256];
-                        snprintf(msg, sizeof(msg), MSG_ERR_ASSIGN_NUM_TO_STR, node->line);
-                        err_add(errors, E_SEMANTIC, node->line, 0, msg);
-                    } else if (node->inferred != TYPE_STR && val_type == TYPE_STR) {
-                        char msg[256];
-                        snprintf(msg, sizeof(msg), MSG_ERR_ASSIGN_STR_TO_NUM, node->line);
-                        err_add(errors, E_SEMANTIC, node->line, 0, msg);
-                    }
+                    check_assignment_types(node->inferred, val_type, node->line, errors);
                 }
             }
             break;
             
         case N_INCDEC:
-            if (node->as.incdec.target->type == N_VARIABLE || node->as.incdec.target->type == N_INDEX) {
+            if (node->as.incdec.target->type == N_VARIABLE || node->as.incdec.target->type == N_INDEX || node->as.incdec.target->type == N_DEREF) {
                 walk_node(node->as.incdec.target, errors);
                 node->inferred = node->as.incdec.target->inferred;
             } else {
@@ -495,7 +555,7 @@ static void walk_node(Node *node, ErrorList *errors) {
                 node->inferred = TYPE_INT;
             }
             
-            if (node->inferred == TYPE_STR) {
+            if (node->inferred == TYPE_STR || node->as.incdec.target->inferred_ptr || node->as.incdec.target->inferred_arr != 0) {
                 char msg[256];
                 snprintf(msg, sizeof(msg), MSG_ERR_INC_TARGET, node->line, node->as.incdec.is_inc ? "++" : "--");
                 err_add(errors, E_SEMANTIC, node->line, 0, msg);
@@ -566,6 +626,8 @@ static void walk_node(Node *node, ErrorList *errors) {
                             int compatible = 1;
                             if (expected == TYPE_STR && actual != TYPE_STR) compatible = 0;
                             if (expected != TYPE_STR && actual == TYPE_STR) compatible = 0;
+                            if ((expected == TYPE_CHAR && actual == TYPE_FLOAT) || (expected == TYPE_FLOAT && actual == TYPE_CHAR)) compatible = 0;
+                            if (expected_arr && actual_arr && expected != actual) compatible = 0;
                             
                             if (!compatible) {
                                 char msg[256];
@@ -588,6 +650,10 @@ static void walk_node(Node *node, ErrorList *errors) {
 
         case N_LITERAL_STR:
             node->inferred = TYPE_STR;
+            break;
+
+        case N_CHAR_LIT:
+            node->inferred = TYPE_CHAR;
             break;
 
         case N_VARIABLE:
@@ -704,9 +770,47 @@ static void walk_node(Node *node, ErrorList *errors) {
             node->inferred_ptr = 1;
             break;
 
+        case N_PRECISION:
+            walk_node(node->as.precision.value, errors);
+            node->inferred = TYPE_NONE;
+            node->inferred_arr = 0;
+            node->inferred_ptr = 0;
+
+            if (parent != NULL && parent->type == N_PRECISION) {
+                char msg[256];
+                snprintf(msg, sizeof(msg), MSG_ERR_GHOR_CHAIN, node->line);
+                err_add(errors, E_SEMANTIC, node->line, 0, msg);
+            } else if (parent == NULL || parent->type != N_PRINT) {
+                char msg[256];
+                snprintf(msg, sizeof(msg), MSG_ERR_GHOR_PLACE, node->line);
+                err_add(errors, E_SEMANTIC, node->line, 0, msg);
+            }
+
+            if (parent != NULL && parent->type == N_PRINT) {
+                if (node->as.precision.digits < 0 || node->as.precision.digits > 17) {
+                    char msg[256];
+                    snprintf(msg, sizeof(msg), MSG_ERR_GHOR_RANGE, node->line);
+                    err_add(errors, E_SEMANTIC, node->line, 0, msg);
+                }
+
+                if (node->as.precision.value && node->as.precision.value->type != N_PRECISION) {
+                    DataType val_type = node->as.precision.value->inferred;
+                    int val_ptr = node->as.precision.value->inferred_ptr;
+                    int val_arr = node->as.precision.value->inferred_arr;
+                    if (val_type != TYPE_NONE && (val_type != TYPE_FLOAT || val_ptr || val_arr != 0)) {
+                        char msg[256];
+                        snprintf(msg, sizeof(msg), MSG_ERR_GHOR_TYPE, node->line);
+                        err_add(errors, E_SEMANTIC, node->line, 0, msg);
+                    }
+                }
+            }
+            break;
+
         default:
             break;
     }
+
+    current_parent = parent;
 }
 
 static void first_pass_functions(Node *ast, ErrorList *errors) {
@@ -749,6 +853,7 @@ void semantic_analyze(Node *ast, ErrorList *errors) {
     
     in_function = 0;
     loop_depth = 0;
+    current_parent = NULL;
     st_push_scope(); // Global scope
     first_pass_functions(ast, errors);
     walk_node(ast, errors);

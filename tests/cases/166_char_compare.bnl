@@ -1,0 +1,15 @@
+// 166_char_compare.bnl — T-165: char in jodi and jotokkhon
+// Tests: c >= 'a' ebong c <= 'z' (lowercase check)
+okkhor c = 'a';
+nao(c);
+jodi (c >= 'a' ebong c <= 'z') {
+    dekhao("lower\n");
+} nahole {
+    dekhao("other\n");
+}
+okkhor d = 'a';
+jotokkhon (d <= 'e') {
+    dekhao(d);
+    d++;
+}
+dekhao("\n");

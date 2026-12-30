@@ -1,0 +1,8 @@
+shongkha boyosh;
+dekhao("Tomar boyosh koto? ");
+nao(boyosh);
+jodi (boyosh >= 18 ebong boyosh < 120) {
+    dekhao("Tumi akta adult\n");
+} nahole {
+    dekhao("Tumi akhono choto\n");
+}

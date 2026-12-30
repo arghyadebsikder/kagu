@@ -1,4 +1,4 @@
-/* KEEP IN SYNC WITH app/src/types.ts */
+/* KEEP IN SYNC WITH web/js/types.js */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,6 +10,7 @@ static const char *token_type_to_str(TokenType type) {
         case T_TYPE_INT: return "T_TYPE_INT";
         case T_TYPE_FLOAT: return "T_TYPE_FLOAT";
         case T_TYPE_STR: return "T_TYPE_STR";
+        case T_TYPE_CHAR: return "T_TYPE_CHAR";
         case T_PRINT: return "T_PRINT";
         case T_INPUT: return "T_INPUT";
         case T_IF: return "T_IF";
@@ -24,6 +25,7 @@ static const char *token_type_to_str(TokenType type) {
         case T_IDENT: return "T_IDENT";
         case T_NUMBER: return "T_NUMBER";
         case T_STRING: return "T_STRING";
+        case T_CHAR_LIT: return "T_CHAR_LIT";
         case T_PLUS: return "T_PLUS";
         case T_MINUS: return "T_MINUS";
         case T_STAR: return "T_STAR";
@@ -46,6 +48,7 @@ static const char *token_type_to_str(TokenType type) {
         case T_SEMICOLON: return "T_SEMICOLON";
         case T_COMMA: return "T_COMMA";
         case T_LENGTH: return "T_LENGTH";
+        case T_PRECISION: return "T_PRECISION";
         case T_EOF: return "T_EOF";
         default: return "T_UNKNOWN";
     }

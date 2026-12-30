@@ -1,0 +1,3 @@
+okkhor c = 'A';
+okkhor nl = '\n';
+dekhao(c, nl);

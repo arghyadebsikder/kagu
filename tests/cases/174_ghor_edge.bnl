@@ -1,0 +1,14 @@
+// 174 is the one that will fail first, and when it does, the answer is not to change the expected value — it is that one backend is not using snprintf with the identical format string.
+doshomik neg = 0.0;
+neg -= 2.5;
+doshomik small = 0.05;
+doshomik large = 1234.5;
+doshomik tie = 2.675;
+
+dekhao(neg.ghor(0), "\n");
+dekhao(neg.ghor(2), "\n");
+dekhao(small.ghor(1), "\n");
+dekhao(small.ghor(3), "\n");
+dekhao(large.ghor(0), "\n");
+dekhao(large.ghor(2), "\n");
+dekhao(tie.ghor(2), "\n");

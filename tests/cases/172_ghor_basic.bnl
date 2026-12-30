@@ -1,0 +1,6 @@
+doshomik pi = 3.14159;
+dekhao(pi.ghor(0), "\n");
+dekhao(pi.ghor(1), "\n");
+dekhao(pi.ghor(2), "\n");
+dekhao(pi.ghor(4), "\n");
+dekhao(pi.ghor(6), "\n");

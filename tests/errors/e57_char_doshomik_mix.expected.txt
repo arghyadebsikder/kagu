@@ -1,0 +1,2 @@
+--- errors (1) ---
+Line 1: "okkhor" ar "doshomik" mesano jabe na.

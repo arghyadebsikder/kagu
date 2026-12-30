@@ -1,0 +1,11 @@
+okkhor nl = '\n';
+okkhor tab = '\t';
+okkhor bs = '\\';
+okkhor sq = '\'';
+okkhor nul = '\0';
+shongkha a = nl;
+shongkha b = tab;
+shongkha c = bs;
+shongkha d = sq;
+shongkha e = nul;
+dekhao(a, " ", b, " ", c, " ", d, " ", e, "\n");

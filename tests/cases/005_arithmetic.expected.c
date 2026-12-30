@@ -1,5 +1,4 @@
-﻿#include <stdio.h>
-#include <string.h>
+#include <stdio.h>
 
 int main(void) {
     int x = 10 + 5 * 2 - 4 / 2 % 3;

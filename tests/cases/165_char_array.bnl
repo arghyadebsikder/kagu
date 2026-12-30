@@ -1,0 +1,8 @@
+okkhor buf sorbochho(5);
+chalao (shongkha j = 0; j < 5; j++) {
+    nao(buf[j]);
+}
+chalao (shongkha k = 0; k < 5; k++) {
+    dekhao(buf[k]);
+}
+dekhao("\n");

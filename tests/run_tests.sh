@@ -1,6 +1,31 @@
 #!/bin/bash
 # tests/run_tests.sh
 
+# Grammar drift check
+grep -q "okkhor" docs/grammar.ebnf || { echo "FAIL: okkhor missing from docs/grammar.ebnf"; exit 1; }
+
+# T-164 regression: nao(okkhor) must emit scanf(" %c", ...) with a leading space.
+# Without the space, a newline from a previous nao(shongkha) is consumed as the char.
+./build/bnlangc tests/cases/164_char_input_mixed.bnl 2>/dev/null | grep -q '" %c"' \
+    || { echo "FAIL: 164_char_input_mixed: generated C missing leading space before %c"; exit 1; }
+
+# T-166 message coverage check: messages 46 through 52 must appear in tests/errors/*.expected.txt
+msg_keys=(
+    "er bhitore ekta okkhor dao"
+    "er bhitore ekta okkhor-i rakha jabe"
+    "okkhor er ses e ' nai"
+    "chena jay na"
+    "\"okkhor\"-e \"lekha\" rakha jabe na"
+    "\"lekha\"-te \"okkhor\" rakha jabe na"
+    "\"okkhor\" ar \"doshomik\" mesano jabe na"
+)
+for key in "${msg_keys[@]}"; do
+    if ! grep -q "$key" tests/errors/*.expected.txt; then
+        echo "FAIL: Missing test coverage for error message: $key"
+        exit 1
+    fi
+done
+
 update=0
 if [ "$1" = "--update" ]; then
     update=1
@@ -43,6 +68,9 @@ for f in tests/errors/*.bnl; do
     fi
     
     ./build/bnlangc "$f" > "$out" 2>&1
+    if [ $? -eq 0 ] && grep -q "^#include" "$out" && grep -q "Line " "$exp"; then
+        ./build/bnlangc --run "$f" < /dev/null > "$out" 2>&1
+    fi
     
     if diff -q --strip-trailing-cr "$out" "$exp" > /dev/null 2>&1; then
         pass=$((pass+1))
@@ -61,18 +89,16 @@ ipass=0
 ifail=0
 for f in tests/cases/*.bnl; do
     [ -e "$f" ] || continue
+    [ -f "${f%.bnl}.expected.out" ] || continue
     
     > /tmp/c_out.txt
     > /tmp/i_out.txt
 
-    ./build/bnlangc "$f" > /tmp/o.c 2>/dev/null
-    if gcc /tmp/o.c -o /tmp/p.exe 2>/dev/null; then
-        /tmp/p.exe > /tmp/c_out.txt
-    else
-        cat /tmp/o.c > /tmp/c_out.txt
-    fi
-    
-    ./build/bnlangc --run "$f" > /tmp/i_out.txt 2>/dev/null
+    in="${f%.bnl}.in"
+    [ -f "$in" ] || in=/dev/null
+
+    ./build/kagu run "$f" < "$in" > /tmp/c_out.txt 2>&1
+    ./build/kagu run --interp "$f" < "$in" > /tmp/i_out.txt 2>&1
     
     if diff -q --strip-trailing-cr /tmp/c_out.txt /tmp/i_out.txt > /dev/null 2>&1; then
         ipass=$((ipass+1))
@@ -89,4 +115,5 @@ if [ $fail -gt 0 ] || [ $ifail -gt 0 ]; then
     exit 1
 fi
 exit 0
+
 

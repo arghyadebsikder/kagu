@@ -1,2 +1,2 @@
-﻿--- errors (1) ---
+--- errors (1) ---
 Line 2: "+=" "lekha" er upor kaj kore na.

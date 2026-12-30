@@ -54,10 +54,34 @@ const char *MSG_ERR_PTR_ASSIGN_NUM = "Line %d: pointer e shongkha na, thikana ra
 const char *MSG_ERR_PTR_ARITH = "Line %d: pointer er upor jog-biyog v2 te nai.";
 const char *MSG_ERR_PTR_COMPARE = "Line %d: pointer diye shudhu \"==\" ba \"!=\" kora jabe.";
 const char *MSG_ERR_PTR_STR = "Line %d: \"lekha pointer\" v2 te nai.";
-const char *MSG_ERR_DOT_TARGET = "Line %d: \".\" er pore \"erthikana()\" ba \"erman()\" lagbe.";
+const char *MSG_ERR_DOT_TARGET = "Line %d: \".\" er pore erthikana(), erman(), lomba() ba ghor() lagbe.";
 const char *MSG_ERR_NULL_TO_NONPTR = "Line %d: \"faka\" shudhu pointer e rakha jabe.";
 
 /* T-113: runtime array bounds check (interpreter only) */
 const char *MSG_RT_INDEX_OUT = "Line %d: \"%s\" er index %d nai (sorbochho %d).";
 const char *MSG_RT_NULL_DEREF = "Line %d: pointer \"%s\" faka, man pawa jabe na.";
 const char *MSG_RT_DEAD_DEREF = "Line %d: pointer ta ekhon r kono variable dekhacche na.";
+
+/* T-160: character literals */
+const char *MSG_ERR_CHAR_EMPTY = "Line %d: '' er bhitore ekta okkhor dao.";
+const char *MSG_ERR_CHAR_TOO_LONG = "Line %d: '' er bhitore ekta okkhor-i rakha jabe.";
+const char *MSG_SUGGEST_CHAR_TOO_LONG = "Onek okkhor holo \"lekha\" bebohar koro.";
+const char *MSG_ERR_CHAR_UNTERM = "Line %d: okkhor er ses e ' nai.";
+const char *MSG_ERR_BAD_ESCAPE = "Line %d: \"\\%c\" chena jay na.";
+const char *MSG_SUGGEST_BAD_ESCAPE = "\\n \\t \\r \\\\ \\' \\0 cholbe.";
+
+/* T-163: okkhor semantic errors */
+const char *MSG_ERR_ASSIGN_STR_TO_CHAR = "Line %d: \"okkhor\"-e \"lekha\" rakha jabe na.";
+const char *MSG_SUGGEST_ASSIGN_STR_TO_CHAR = "Ekta okkhor '...' likho.";
+const char *MSG_ERR_ASSIGN_CHAR_TO_STR = "Line %d: \"lekha\"-te \"okkhor\" rakha jabe na.";
+const char *MSG_ERR_CHAR_FLOAT_MIX = "Line %d: \"okkhor\" ar \"doshomik\" mesano jabe na.";
+
+/* T-167: ghor precision errors */
+const char *MSG_ERR_GHOR_ARG = "Line %d: \"ghor()\" e shudhu shongkha likho, variable na.";
+
+/* T-168: ghor semantic errors */
+const char *MSG_ERR_GHOR_TYPE = "Line %d: \"ghor()\" shudhu \"doshomik\" er upor kaj kore.";
+const char *MSG_ERR_GHOR_RANGE = "Line %d: \"ghor()\" e 0 theke 17 er moddhe shongkha dao.";
+const char *MSG_ERR_GHOR_PLACE = "Line %d: \"ghor()\" shudhu \"dekhao()\" er bhitore cholbe.";
+const char *MSG_ERR_GHOR_CHAIN = "Line %d: \"ghor()\" ekbar-i lekha jabe.";
+

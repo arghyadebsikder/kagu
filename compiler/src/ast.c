@@ -93,6 +93,8 @@ void ast_arena_free_all(void) {
             case N_ADDR:
             case N_DEREF:
             case N_NULL:
+            case N_CHAR_LIT:
+            case N_PRECISION:
                 break;
             default:
                 break;
@@ -110,6 +112,7 @@ static const char *type_to_str(DataType t) {
         case TYPE_INT: return "int";
         case TYPE_FLOAT: return "float";
         case TYPE_STR: return "char[]";
+        case TYPE_CHAR: return "char";
         default: return "none";
     }
 }
@@ -255,6 +258,25 @@ static void ast_print(Node *n, int level, StrBuf *sb) {
         case N_LITERAL_STR:
             sb_appendf(sb, "Literal (\"%s\")\n", n->as.str.value);
             break;
+        case N_CHAR_LIT: {
+            int c = n->as.ch.value;
+            switch (c) {
+                case '\n': sb_append(sb, "Literal ('\\n')\n"); break;
+                case '\t': sb_append(sb, "Literal ('\\t')\n"); break;
+                case '\r': sb_append(sb, "Literal ('\\r')\n"); break;
+                case '\\': sb_append(sb, "Literal ('\\\\')\n"); break;
+                case '\'': sb_append(sb, "Literal ('\\'')\n"); break;
+                case '\0': sb_append(sb, "Literal ('\\0')\n"); break;
+                default:
+                    if (c >= 32 && c <= 126) {
+                        sb_appendf(sb, "Literal ('%c')\n", (char)c);
+                    } else {
+                        sb_appendf(sb, "Literal ('\\x%02x')\n", c);
+                    }
+                    break;
+            }
+            break;
+        }
         case N_VARIABLE:
             sb_appendf(sb, "Variable %s\n", n->as.variable.name);
             break;
@@ -283,6 +305,10 @@ static void ast_print(Node *n, int level, StrBuf *sb) {
             break;
         case N_NULL:
             sb_append(sb, "Null\n");
+            break;
+        case N_PRECISION:
+            sb_appendf(sb, "Precision (%d)\n", n->as.precision.digits);
+            ast_print(n->as.precision.value, level + 1, sb);
             break;
     }
 }

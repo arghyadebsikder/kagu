@@ -1,8 +1,9 @@
 (* ==========================================================
-   BNLang grammar, version 2.0
+   BNLang grammar, version 2.1
    Single source of truth. compiler/src/parser.c function names
    mirror these rule names exactly.
    Rules marked NEW or CHANGED differ from v1.0.
+   Rules marked NEW v2.1 or CHANGED v2.1 differ from v2.0.
    ========================================================== *)
 
 program      = { declaration } ;
@@ -30,7 +31,7 @@ arraySize    = "sorbochho" "(" NUMBER ")" ;
 initialiser  = expression
              | "{" [ expression { "," expression } ] "}" ;
 
-type         = "shongkha" | "doshomik" | "lekha" ;
+type         = "shongkha" | "doshomik" | "lekha" | "okkhor" ;   (* CHANGED v2.1 *)
 
 (* ---------- statements ---------- *)
 
@@ -108,7 +109,8 @@ unary        = ( "!" | "ulto" | "-" ) unary
 postfix      = primary { "[" expression "]"
                        | "." "erthikana" "(" ")"
                        | "." "erman" "(" ")"
-                       | "." "lomba" "(" ")" } ;
+                       | "." "lomba" "(" ")"
+                       | "." "ghor" "(" NUMBER ")" } ;  (* NEW v2.1: print precision *)
 
 call         = IDENT "(" [ arguments ] ")" ;
 
@@ -116,8 +118,9 @@ arguments    = expression { "," expression } ;
 
 primary      = NUMBER
              | STRING
+             | CHAR_LIT                      (* NEW v2.1 *)
              | "sotti" | "mittha"
-             | "faka"                       (* NEW *)
+             | "faka"                        (* NEW *)
              | call
              | IDENT
              | "(" expression ")" ;
@@ -126,8 +129,9 @@ primary      = NUMBER
 
 IDENT        = ( LETTER | "_" ) { LETTER | DIGIT | "_" } ;
 NUMBER       = DIGIT { DIGIT } [ "." DIGIT { DIGIT } ] ;
+CHAR_LIT     = "'" ( CHAR | ESCAPE ) "'" ;
 STRING       = '"' { CHAR | ESCAPE } '"' ;
-ESCAPE       = "\n" | "\t" | '\"' | "\\" ;
+ESCAPE       = "\n" | "\t" | "\r" | "\\" | "\'" | '\"' | "\0" ;
 COMMENT      = "//" { CHAR } NEWLINE ;      (* skipped by the lexer *)
 LETTER       = "a".."z" | "A".."Z" ;
 DIGIT        = "0".."9" ;
@@ -148,3 +152,4 @@ DIGIT        = "0".."9" ;
    3. Nesting depth is capped at 64 blocks and 8 postfix links.
       Both produce a clean error instead of a stack overflow.
    ========================================================== *)
+

@@ -1,0 +1,5 @@
+shongkha n = 0;
+okkhor c = 'x';
+nao(n);
+nao(c);
+dekhao("n=", n, " c=", c, "\n");

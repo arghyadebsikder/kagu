@@ -1,5 +1,4 @@
 #include <stdio.h>
-#include <string.h>
 
 int bodlao(int *a, int *b) {
     int tmp = *a;

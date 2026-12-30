@@ -1,0 +1,7 @@
+shongkha n = 'a';
+okkhor c = 65;
+okkhor d = 'a' + 1;
+c++;
+c %= 26;
+okkhor buf sorbochho(3);
+okkhor pointer p = c.erthikana();

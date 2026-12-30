@@ -1,5 +1,4 @@
-﻿#include <stdio.h>
-#include <string.h>
+#include <stdio.h>
 
 int copy(int dst[], int src[], int n) {
     for (int i = 0; i < n; i++) {

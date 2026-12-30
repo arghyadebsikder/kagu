@@ -1,0 +1,2 @@
+--- errors (1) ---
+Line 2: "ghor()" shudhu "doshomik" er upor kaj kore.

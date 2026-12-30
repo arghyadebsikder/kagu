@@ -3,6 +3,24 @@
 #include <string.h>
 
 static int needs_stdlib = 0;
+static int needs_string = 0;
+static int needs_div_int = 0;
+static int needs_mod_int = 0;
+static int needs_div_float = 0;
+
+static int is_literal_nonzero(Node *node) {
+    if (!node) return 0;
+    if (node->type == N_LITERAL_NUM) {
+        return node->as.num.value != 0.0;
+    }
+    if (node->type == N_CHAR_LIT) {
+        return node->as.ch.value != 0;
+    }
+    if (node->type == N_UNARY && (node->as.unary.op == T_MINUS || node->as.unary.op == T_PLUS)) {
+        return is_literal_nonzero(node->as.unary.operand);
+    }
+    return 0;
+}
 
 static int get_precedence(TokenType op) {
     switch (op) {
@@ -44,6 +62,25 @@ static const char *op_to_str(TokenType op) {
     }
 }
 
+/* Emit a decoded char value as a C character literal, e.g. 'A' or '\n'.
+   Reuses the same escape knowledge as the string-literal escaping path so
+   the two never diverge. */
+static void emit_char_literal(StrBuf *out, int ch_val) {
+    sb_append_char(out, '\'');
+    switch (ch_val) {
+        case '\n': sb_append(out, "\\n");  break;
+        case '\t': sb_append(out, "\\t");  break;
+        case '\r': sb_append(out, "\\r");  break;
+        case '\\': sb_append(out, "\\\\"); break;
+        case '\'': sb_append(out, "\\'"); break;
+        case '\0': sb_append(out, "\\0");  break;
+        default:
+            sb_append_char(out, (char)ch_val);
+            break;
+    }
+    sb_append_char(out, '\'');
+}
+
 static void codegen_expr_inner(StrBuf *out, Node *expr, int parent_prec, int is_right_child) {
     if (!expr) return;
 
@@ -55,6 +92,10 @@ static void codegen_expr_inner(StrBuf *out, Node *expr, int parent_prec, int is_
             sb_append_char(out, '"');
             sb_append_escaped(out, expr->as.str.value);
             sb_append_char(out, '"');
+            break;
+        case N_CHAR_LIT:
+            /* Emit the decoded value as a C char literal with proper escaping. */
+            emit_char_literal(out, expr->as.ch.value);
             break;
         case N_VARIABLE:
             sb_append(out, expr->as.variable.name);
@@ -71,6 +112,54 @@ static void codegen_expr_inner(StrBuf *out, Node *expr, int parent_prec, int is_
             break;
         }
         case N_BINARY: {
+            if ((expr->as.binary.left->inferred == TYPE_STR || expr->as.binary.right->inferred == TYPE_STR) &&
+                (expr->as.binary.op == T_EQ || expr->as.binary.op == T_NEQ)) {
+                needs_string = 1;
+                int prec = get_precedence(expr->as.binary.op);
+                int need_parens = (prec < parent_prec);
+                if (need_parens) sb_append_char(out, '(');
+                sb_append(out, "strcmp(");
+                codegen_expr_inner(out, expr->as.binary.left, 0, 0);
+                sb_append(out, ", ");
+                codegen_expr_inner(out, expr->as.binary.right, 0, 0);
+                if (expr->as.binary.op == T_EQ) {
+                    sb_append(out, ") == 0");
+                } else {
+                    sb_append(out, ") != 0");
+                }
+                if (need_parens) sb_append_char(out, ')');
+                break;
+            }
+
+            if (expr->as.binary.op == T_SLASH && !is_literal_nonzero(expr->as.binary.right)) {
+                if (expr->inferred == TYPE_FLOAT) {
+                    needs_div_float = 1;
+                    sb_append(out, "_bnl_div_float(");
+                    codegen_expr_inner(out, expr->as.binary.left, 0, 0);
+                    sb_append(out, ", ");
+                    codegen_expr_inner(out, expr->as.binary.right, 0, 0);
+                    sb_appendf(out, ", %d)", expr->line);
+                    break;
+                } else {
+                    needs_div_int = 1;
+                    sb_append(out, "_bnl_div_int(");
+                    codegen_expr_inner(out, expr->as.binary.left, 0, 0);
+                    sb_append(out, ", ");
+                    codegen_expr_inner(out, expr->as.binary.right, 0, 0);
+                    sb_appendf(out, ", %d)", expr->line);
+                    break;
+                }
+            }
+            if (expr->as.binary.op == T_MOD && !is_literal_nonzero(expr->as.binary.right)) {
+                needs_mod_int = 1;
+                sb_append(out, "_bnl_mod_int(");
+                codegen_expr_inner(out, expr->as.binary.left, 0, 0);
+                sb_append(out, ", ");
+                codegen_expr_inner(out, expr->as.binary.right, 0, 0);
+                sb_appendf(out, ", %d)", expr->line);
+                break;
+            }
+
             int prec = get_precedence(expr->as.binary.op);
             int need_parens = 0;
             if (prec < parent_prec) {
@@ -117,6 +206,9 @@ static void codegen_expr_inner(StrBuf *out, Node *expr, int parent_prec, int is_
             sb_append(out, "NULL");
             needs_stdlib = 1;
             break;
+        case N_PRECISION:
+            codegen_expr_inner(out, expr->as.precision.value, parent_prec, is_right_child);
+            break;
         default:
             break;
     }
@@ -124,6 +216,24 @@ static void codegen_expr_inner(StrBuf *out, Node *expr, int parent_prec, int is_
 
 void codegen_expression(StrBuf *out, Node *expr) {
     codegen_expr_inner(out, expr, 0, 0);
+}
+
+static void codegen_statement_list(StrBuf *out, Node **items, int count, int depth, int skip_funcs) {
+    for (int i = 0; i < count; i++) {
+        Node *stmt = items[i];
+        if (skip_funcs && stmt->type == N_FUNC_DECL) continue;
+        codegen_statement(out, stmt, depth);
+        if (stmt->type == N_PRINT) {
+            for (int j = i + 1; j < count; j++) {
+                if (skip_funcs && items[j]->type == N_FUNC_DECL) continue;
+                if (items[j]->type == N_INPUT) {
+                    sb_indent(out, depth);
+                    sb_append(out, "fflush(stdout);\n");
+                }
+                break;
+            }
+        }
+    }
 }
 
 static void codegen_if(StrBuf *out, Node *stmt, int depth, int is_else_if) {
@@ -134,9 +244,7 @@ static void codegen_if(StrBuf *out, Node *stmt, int depth, int is_else_if) {
     
     Node *then_b = stmt->as.if_stmt.then_b;
     if (then_b && then_b->type == N_BLOCK) {
-        for (int i = 0; i < then_b->as.block.count; i++) {
-            codegen_statement(out, then_b->as.block.items[i], depth + 1);
-        }
+        codegen_statement_list(out, then_b->as.block.items, then_b->as.block.count, depth + 1, 0);
     }
     sb_indent(out, depth);
     sb_append(out, "}");
@@ -148,9 +256,7 @@ static void codegen_if(StrBuf *out, Node *stmt, int depth, int is_else_if) {
             codegen_if(out, else_b, depth, 1);
         } else if (else_b->type == N_BLOCK) {
             sb_append(out, " else {\n");
-            for (int i = 0; i < else_b->as.block.count; i++) {
-                codegen_statement(out, else_b->as.block.items[i], depth + 1);
-            }
+            codegen_statement_list(out, else_b->as.block.items, else_b->as.block.count, depth + 1, 0);
             sb_indent(out, depth);
             sb_append(out, "}");
         }
@@ -166,9 +272,7 @@ void codegen_statement(StrBuf *out, Node *stmt, int depth) {
         case N_BLOCK:
             sb_indent(out, depth);
             sb_append(out, "{\n");
-            for (int i = 0; i < stmt->as.block.count; i++) {
-                codegen_statement(out, stmt->as.block.items[i], depth + 1);
-            }
+            codegen_statement_list(out, stmt->as.block.items, stmt->as.block.count, depth + 1, 0);
             sb_indent(out, depth);
             sb_append(out, "}\n");
             break;
@@ -180,6 +284,49 @@ void codegen_statement(StrBuf *out, Node *stmt, int depth) {
             break;
             
         case N_ASSIGN:
+            if (stmt->as.assign.target->inferred == TYPE_STR &&
+                !stmt->as.assign.target->inferred_ptr &&
+                stmt->as.assign.target->inferred_arr == 0 &&
+                stmt->as.assign.op == T_ASSIGN) {
+                needs_string = 1;
+                sb_indent(out, depth);
+                sb_append(out, "strncpy(");
+                codegen_expression(out, stmt->as.assign.target);
+                sb_append(out, ", ");
+                codegen_expression(out, stmt->as.assign.value);
+                sb_appendf(out, ", %d);\n", LEKHA_MAX_CHARS);
+                sb_indent(out, depth);
+                codegen_expression(out, stmt->as.assign.target);
+                sb_appendf(out, "[%d] = '\\0';\n", LEKHA_MAX_CHARS);
+                break;
+            }
+            if (stmt->as.assign.op == T_SLASH_EQ && !is_literal_nonzero(stmt->as.assign.value)) {
+                sb_indent(out, depth);
+                codegen_expression(out, stmt->as.assign.target);
+                if (stmt->as.assign.target->inferred == TYPE_FLOAT) {
+                    needs_div_float = 1;
+                    sb_append(out, " = _bnl_div_float(");
+                } else {
+                    needs_div_int = 1;
+                    sb_append(out, " = _bnl_div_int(");
+                }
+                codegen_expression(out, stmt->as.assign.target);
+                sb_append(out, ", ");
+                codegen_expression(out, stmt->as.assign.value);
+                sb_appendf(out, ", %d);\n", stmt->line);
+                break;
+            }
+            if (stmt->as.assign.op == T_MOD_EQ && !is_literal_nonzero(stmt->as.assign.value)) {
+                needs_mod_int = 1;
+                sb_indent(out, depth);
+                codegen_expression(out, stmt->as.assign.target);
+                sb_append(out, " = _bnl_mod_int(");
+                codegen_expression(out, stmt->as.assign.target);
+                sb_append(out, ", ");
+                codegen_expression(out, stmt->as.assign.value);
+                sb_appendf(out, ", %d);\n", stmt->line);
+                break;
+            }
             sb_indent(out, depth);
             codegen_expression(out, stmt->as.assign.target);
             sb_appendf(out, " %s ", op_to_str(stmt->as.assign.op));
@@ -203,9 +350,7 @@ void codegen_statement(StrBuf *out, Node *stmt, int depth) {
             codegen_expression(out, stmt->as.while_stmt.cond);
             sb_append(out, ") {\n");
             if (stmt->as.while_stmt.body && stmt->as.while_stmt.body->type == N_BLOCK) {
-                for (int i = 0; i < stmt->as.while_stmt.body->as.block.count; i++) {
-                    codegen_statement(out, stmt->as.while_stmt.body->as.block.items[i], depth + 1);
-                }
+                codegen_statement_list(out, stmt->as.while_stmt.body->as.block.items, stmt->as.while_stmt.body->as.block.count, depth + 1, 0);
             }
             sb_indent(out, depth);
             sb_append(out, "}\n");
@@ -219,23 +364,24 @@ void codegen_statement(StrBuf *out, Node *stmt, int depth) {
                     if (stmt->as.for_stmt.init->as.var_decl.t == TYPE_INT) sb_append(out, "int ");
                     else if (stmt->as.for_stmt.init->as.var_decl.t == TYPE_FLOAT) sb_append(out, "float ");
                     else if (stmt->as.for_stmt.init->as.var_decl.t == TYPE_STR) sb_append(out, "char ");
+                    else if (stmt->as.for_stmt.init->as.var_decl.t == TYPE_CHAR) sb_append(out, "char ");
                     
                     if (stmt->as.for_stmt.init->as.var_decl.array_size > 0) {
                         if (stmt->as.for_stmt.init->as.var_decl.t == TYPE_STR) {
-                            sb_appendf(out, "%s[%d][100]", stmt->as.for_stmt.init->as.var_decl.name, stmt->as.for_stmt.init->as.var_decl.array_size);
+                            sb_appendf(out, "%s[%d][%d]", stmt->as.for_stmt.init->as.var_decl.name, stmt->as.for_stmt.init->as.var_decl.array_size, LEKHA_SIZE);
                         } else {
                             sb_appendf(out, "%s[%d]", stmt->as.for_stmt.init->as.var_decl.name, stmt->as.for_stmt.init->as.var_decl.array_size);
                         }
                     } else if (stmt->as.for_stmt.init->as.var_decl.array_size == -1) {
                         if (stmt->as.for_stmt.init->as.var_decl.t == TYPE_STR) {
-                            sb_appendf(out, "%s[][100]", stmt->as.for_stmt.init->as.var_decl.name);
+                            sb_appendf(out, "%s[][%d]", stmt->as.for_stmt.init->as.var_decl.name, LEKHA_SIZE);
                         } else {
                             sb_appendf(out, "%s[]", stmt->as.for_stmt.init->as.var_decl.name);
                         }
                     } else {
                         if (stmt->as.for_stmt.init->as.var_decl.is_pointer) sb_append_char(out, '*');
                         if (stmt->as.for_stmt.init->as.var_decl.t == TYPE_STR) {
-                            sb_appendf(out, "%s[100]", stmt->as.for_stmt.init->as.var_decl.name);
+                            sb_appendf(out, "%s[%d]", stmt->as.for_stmt.init->as.var_decl.name, LEKHA_SIZE);
                         } else {
                             sb_append(out, stmt->as.for_stmt.init->as.var_decl.name);
                         }
@@ -267,9 +413,32 @@ void codegen_statement(StrBuf *out, Node *stmt, int depth) {
             sb_append(out, "; ");
             if (stmt->as.for_stmt.step) {
                 if (stmt->as.for_stmt.step->type == N_ASSIGN) {
-                    codegen_expression(out, stmt->as.for_stmt.step->as.assign.target);
-                    sb_appendf(out, " %s ", op_to_str(stmt->as.for_stmt.step->as.assign.op));
-                    codegen_expression(out, stmt->as.for_stmt.step->as.assign.value);
+                    if (stmt->as.for_stmt.step->as.assign.op == T_SLASH_EQ && !is_literal_nonzero(stmt->as.for_stmt.step->as.assign.value)) {
+                        codegen_expression(out, stmt->as.for_stmt.step->as.assign.target);
+                        if (stmt->as.for_stmt.step->as.assign.target->inferred == TYPE_FLOAT) {
+                            needs_div_float = 1;
+                            sb_append(out, " = _bnl_div_float(");
+                        } else {
+                            needs_div_int = 1;
+                            sb_append(out, " = _bnl_div_int(");
+                        }
+                        codegen_expression(out, stmt->as.for_stmt.step->as.assign.target);
+                        sb_append(out, ", ");
+                        codegen_expression(out, stmt->as.for_stmt.step->as.assign.value);
+                        sb_appendf(out, ", %d)", stmt->as.for_stmt.step->line);
+                    } else if (stmt->as.for_stmt.step->as.assign.op == T_MOD_EQ && !is_literal_nonzero(stmt->as.for_stmt.step->as.assign.value)) {
+                        needs_mod_int = 1;
+                        codegen_expression(out, stmt->as.for_stmt.step->as.assign.target);
+                        sb_append(out, " = _bnl_mod_int(");
+                        codegen_expression(out, stmt->as.for_stmt.step->as.assign.target);
+                        sb_append(out, ", ");
+                        codegen_expression(out, stmt->as.for_stmt.step->as.assign.value);
+                        sb_appendf(out, ", %d)", stmt->as.for_stmt.step->line);
+                    } else {
+                        codegen_expression(out, stmt->as.for_stmt.step->as.assign.target);
+                        sb_appendf(out, " %s ", op_to_str(stmt->as.for_stmt.step->as.assign.op));
+                        codegen_expression(out, stmt->as.for_stmt.step->as.assign.value);
+                    }
                 } else if (stmt->as.for_stmt.step->type == N_INCDEC) {
                     codegen_expression(out, stmt->as.for_stmt.step->as.incdec.target);
                     sb_append(out, stmt->as.for_stmt.step->as.incdec.is_inc ? "++" : "--");
@@ -281,9 +450,7 @@ void codegen_statement(StrBuf *out, Node *stmt, int depth) {
             }
             sb_append(out, ") {\n");
             if (stmt->as.for_stmt.body && stmt->as.for_stmt.body->type == N_BLOCK) {
-                for (int i = 0; i < stmt->as.for_stmt.body->as.block.count; i++) {
-                    codegen_statement(out, stmt->as.for_stmt.body->as.block.items[i], depth + 1);
-                }
+                codegen_statement_list(out, stmt->as.for_stmt.body->as.block.items, stmt->as.for_stmt.body->as.block.count, depth + 1, 0);
             }
             sb_indent(out, depth);
             sb_append(out, "}\n");
@@ -294,29 +461,42 @@ void codegen_statement(StrBuf *out, Node *stmt, int depth) {
             if (stmt->as.var_decl.t == TYPE_INT) sb_append(out, "int ");
             else if (stmt->as.var_decl.t == TYPE_FLOAT) sb_append(out, "float ");
             else if (stmt->as.var_decl.t == TYPE_STR) sb_append(out, "char ");
+            else if (stmt->as.var_decl.t == TYPE_CHAR) sb_append(out, "char ");
             
             if (stmt->as.var_decl.array_size > 0) {
                 if (stmt->as.var_decl.t == TYPE_STR) {
-                    sb_appendf(out, "%s[%d][100]", stmt->as.var_decl.name, stmt->as.var_decl.array_size);
+                    sb_appendf(out, "%s[%d][%d]", stmt->as.var_decl.name, stmt->as.var_decl.array_size, LEKHA_SIZE);
                 } else {
                     sb_appendf(out, "%s[%d]", stmt->as.var_decl.name, stmt->as.var_decl.array_size);
                 }
             } else if (stmt->as.var_decl.array_size == -1) {
                 if (stmt->as.var_decl.t == TYPE_STR) {
-                    sb_appendf(out, "%s[][100]", stmt->as.var_decl.name);
+                    sb_appendf(out, "%s[][%d]", stmt->as.var_decl.name, LEKHA_SIZE);
                 } else {
                     sb_appendf(out, "%s[]", stmt->as.var_decl.name);
                 }
             } else {
                 if (stmt->as.var_decl.is_pointer) sb_append_char(out, '*');
                 if (stmt->as.var_decl.t == TYPE_STR) {
-                    sb_appendf(out, "%s[100]", stmt->as.var_decl.name);
+                    sb_appendf(out, "%s[%d]", stmt->as.var_decl.name, LEKHA_SIZE);
                 } else {
                     sb_append(out, stmt->as.var_decl.name);
                 }
             }
             
             if (stmt->as.var_decl.init) {
+                if (stmt->as.var_decl.t == TYPE_STR && !stmt->as.var_decl.is_pointer &&
+                    stmt->as.var_decl.array_size == 0 && stmt->as.var_decl.init->type != N_LITERAL_STR) {
+                    needs_string = 1;
+                    sb_append(out, ";\n");
+                    sb_indent(out, depth);
+                    sb_appendf(out, "strncpy(%s, ", stmt->as.var_decl.name);
+                    codegen_expression(out, stmt->as.var_decl.init);
+                    sb_appendf(out, ", %d);\n", LEKHA_MAX_CHARS);
+                    sb_indent(out, depth);
+                    sb_appendf(out, "%s[%d] = '\\0';\n", stmt->as.var_decl.name, LEKHA_MAX_CHARS);
+                    break;
+                }
                 sb_append(out, " = ");
                 if (stmt->as.var_decl.init->type == N_ARR_INIT) {
                     sb_append(out, "{");
@@ -370,6 +550,8 @@ void codegen_statement(StrBuf *out, Node *stmt, int depth) {
                         }
                         s++;
                     }
+                } else if (arg->type == N_PRECISION) {
+                    sb_appendf(out, "%%.%df", arg->as.precision.digits);
                 } else {
                     DataType t = arg->inferred;
                     
@@ -377,6 +559,8 @@ void codegen_statement(StrBuf *out, Node *stmt, int depth) {
                         sb_append(out, "%.2f");
                     } else if (t == TYPE_STR) {
                         sb_append(out, "%s");
+                    } else if (t == TYPE_CHAR) {
+                        sb_append(out, "%c");
                     } else {
                         sb_append(out, "%d");
                     }
@@ -387,7 +571,11 @@ void codegen_statement(StrBuf *out, Node *stmt, int depth) {
                 Node *arg = stmt->as.print_stmt.args[i];
                 if (arg->type != N_LITERAL_STR) {
                     sb_append(out, ", ");
-                    codegen_expression(out, arg);
+                    if (arg->type == N_PRECISION) {
+                        codegen_expression(out, arg->as.precision.value);
+                    } else {
+                        codegen_expression(out, arg);
+                    }
                 }
             }
             sb_append(out, ");\n");
@@ -399,10 +587,15 @@ void codegen_statement(StrBuf *out, Node *stmt, int depth) {
             DataType t = stmt->inferred;
             
             if (stmt->as.input_stmt.target->type == N_DEREF) {
+                /* nao(p.erman()) — pointer already supplies the address.
+                   For okkhor: scanf(" %c", p)  with a leading space to skip
+                   any whitespace (e.g. the newline from a previous nao). */
                 if (t == TYPE_STR) {
-                    sb_append(out, "scanf(\"%s\", ");
+                    sb_appendf(out, "scanf(\"%%%ds\", ", LEKHA_MAX_CHARS);
                 } else if (t == TYPE_FLOAT) {
                     sb_append(out, "scanf(\"%f\", ");
+                } else if (t == TYPE_CHAR) {
+                    sb_append(out, "scanf(\" %c\", ");
                 } else {
                     sb_append(out, "scanf(\"%d\", ");
                 }
@@ -410,11 +603,17 @@ void codegen_statement(StrBuf *out, Node *stmt, int depth) {
                 sb_append(out, ");\n");
             } else {
                 if (t == TYPE_STR) {
-                    sb_append(out, "scanf(\"%s\", ");
+                    sb_appendf(out, "scanf(\"%%%ds\", ", LEKHA_MAX_CHARS);
                     codegen_expression(out, stmt->as.input_stmt.target);
                     sb_append(out, ");\n");
                 } else if (t == TYPE_FLOAT) {
                     sb_append(out, "scanf(\"%f\", &");
+                    codegen_expression(out, stmt->as.input_stmt.target);
+                    sb_append(out, ");\n");
+                } else if (t == TYPE_CHAR) {
+                    /* The leading space before %c skips whitespace including the
+                       newline left in the buffer by a previous nao(shongkha). */
+                    sb_append(out, "scanf(\" %c\", &");
                     codegen_expression(out, stmt->as.input_stmt.target);
                     sb_append(out, ");\n");
                 } else {
@@ -435,6 +634,7 @@ static void codegen_function(StrBuf *out, Node *func) {
     if (func->as.func_decl.ret_type == TYPE_INT) sb_append(out, "int ");
     else if (func->as.func_decl.ret_type == TYPE_FLOAT) sb_append(out, "float ");
     else if (func->as.func_decl.ret_type == TYPE_STR) sb_append(out, "char* ");
+    else if (func->as.func_decl.ret_type == TYPE_CHAR) sb_append(out, "char ");
     else sb_append(out, "void "); /* Default fallback */
 
     sb_append(out, func->as.func_decl.name);
@@ -447,10 +647,11 @@ static void codegen_function(StrBuf *out, Node *func) {
             if (param->as.var_decl.t == TYPE_INT) sb_append(out, "int ");
             else if (param->as.var_decl.t == TYPE_FLOAT) sb_append(out, "float ");
             else if (param->as.var_decl.t == TYPE_STR) sb_append(out, "char ");
+            else if (param->as.var_decl.t == TYPE_CHAR) sb_append(out, "char ");
             
             if (param->as.var_decl.array_size == -1) {
                 if (param->as.var_decl.t == TYPE_STR) {
-                    sb_appendf(out, "%s[][100]", param->as.var_decl.name);
+                    sb_appendf(out, "%s[][%d]", param->as.var_decl.name, LEKHA_SIZE);
                 } else {
                     sb_appendf(out, "%s[]", param->as.var_decl.name);
                 }
@@ -472,6 +673,10 @@ void codegen_program(StrBuf *out, Node *program) {
     if (!program || program->type != N_PROGRAM) return;
 
     needs_stdlib = 0;
+    needs_string = 0;
+    needs_div_int = 0;
+    needs_mod_int = 0;
+    needs_div_float = 0;
     StrBuf inner_out;
     sb_init(&inner_out);
 
@@ -483,21 +688,43 @@ void codegen_program(StrBuf *out, Node *program) {
     }
 
     sb_append(&inner_out, "int main(void) {\n");
-    for (int i = 0; i < program->as.program.count; i++) {
-        Node *stmt = program->as.program.items[i];
-        if (stmt->type != N_FUNC_DECL) {
-            codegen_statement(&inner_out, stmt, 1);
-        }
-    }
+    codegen_statement_list(&inner_out, program->as.program.items, program->as.program.count, 1, 1);
     sb_append(&inner_out, "    return 0;\n");
     sb_append(&inner_out, "}\n");
 
     sb_append(out, "#include <stdio.h>\n");
-    sb_append(out, "#include <string.h>\n");
-    if (needs_stdlib) {
+    if (needs_string) {
+        sb_append(out, "#include <string.h>\n");
+    }
+    if (needs_stdlib || needs_div_int || needs_mod_int || needs_div_float) {
         sb_append(out, "#include <stdlib.h>\n");
     }
     sb_append(out, "\n");
+
+    if (needs_div_int || needs_mod_int || needs_div_float) {
+        sb_append(out, "static void _bnl_div_zero(int line) {\n");
+        sb_append(out, "    fprintf(stderr, \"--- bhul (1) ---\\nLine %d:1    shunno diye bhag kora jabe na.\\n\", line);\n");
+        sb_append(out, "    exit(1);\n");
+        sb_append(out, "}\n\n");
+    }
+    if (needs_div_int) {
+        sb_append(out, "static int _bnl_div_int(int a, int b, int line) {\n");
+        sb_append(out, "    if (b == 0) _bnl_div_zero(line);\n");
+        sb_append(out, "    return a / b;\n");
+        sb_append(out, "}\n\n");
+    }
+    if (needs_mod_int) {
+        sb_append(out, "static int _bnl_mod_int(int a, int b, int line) {\n");
+        sb_append(out, "    if (b == 0) _bnl_div_zero(line);\n");
+        sb_append(out, "    return a % b;\n");
+        sb_append(out, "}\n\n");
+    }
+    if (needs_div_float) {
+        sb_append(out, "static float _bnl_div_float(float a, float b, int line) {\n");
+        sb_append(out, "    if (b == 0.0f) _bnl_div_zero(line);\n");
+        sb_append(out, "    return a / b;\n");
+        sb_append(out, "}\n\n");
+    }
     
     sb_append(out, inner_out.data);
     sb_free(&inner_out);

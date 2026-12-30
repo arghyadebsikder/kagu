@@ -6,6 +6,7 @@ typedef enum {
     T_TYPE_INT,
     T_TYPE_FLOAT,
     T_TYPE_STR,
+    T_TYPE_CHAR,
 
     /* Keywords */
     T_PRINT,
@@ -24,6 +25,7 @@ typedef enum {
     T_IDENT,
     T_NUMBER,
     T_STRING,
+    T_CHAR_LIT,
 
     /* Operators and punctuation */
     T_PLUS,
@@ -65,6 +67,7 @@ typedef enum {
     T_DEREF,
     T_NULL,
     T_LENGTH,
+    T_PRECISION,
     T_EOF
 } TokenType;
 
@@ -76,7 +79,9 @@ typedef struct {
     union {
         double num;
         char  *str;
+        int    ch;
     } literal;
 } Token;
 
 #endif /* BNLANG_TOKEN_H */
+

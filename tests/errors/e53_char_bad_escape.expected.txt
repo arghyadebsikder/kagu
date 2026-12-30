@@ -1,0 +1,4 @@
+--- errors (2) ---
+Line 1: "\q" chena jay na.
+\n \t \r \\ \' \0 cholbe.
+Line 1: ekhane expression deya hoy nai.

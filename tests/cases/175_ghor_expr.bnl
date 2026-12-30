@@ -1,0 +1,16 @@
+kaj doshomik gor(doshomik a, doshomik b) {
+    ferot (a + b) / 2.0;
+}
+
+doshomik talika sorbochho(3);
+talika[0] = 1.25;
+talika[1] = 6.75;
+talika[2] = 9.5;
+
+doshomik x = 7.5;
+doshomik pointer p = x.erthikana();
+
+dekhao(talika[0].ghor(1), "\n");
+dekhao(talika[1].ghor(3), "\n");
+dekhao(p.erman().ghor(2), "\n");
+dekhao(gor(3.5, 4.5).ghor(1), "\n");

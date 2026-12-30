@@ -1,5 +1,4 @@
 #include <stdio.h>
-#include <string.h>
 
 int fill(int *p, int val) {
     *p = val;
